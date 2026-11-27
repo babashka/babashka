@@ -226,5 +226,8 @@
             :exec-fn cognitect.test-runner.api/test}
            :test-pod
            {:extra-paths ["test-resources"]
-            :main-opts ["-m" "babashka.main" "test-resources/pod.clj"]}}}
+            :main-opts ["-m" "babashka.main" "test-resources/pod.clj"]}
+           :classpath-pod
+           {:extra-paths ["test-resources"]
+            :main-opts ["-m" "test.classpath-pod"]}}}
 ;; release

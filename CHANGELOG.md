@@ -11,6 +11,7 @@ A preview of the next release can be installed from
 
 ### Enhancements / fixes
 
+- Automatically discover pods shipped as classpath manifests by wrapper libraries: requiring a pod namespace from code in a dependency now works without declaring `:pods` in `bb.edn`, and `(babashka.pods/load-pod 'sym)` without a version finds the manifest on the classpath ([#1291](https://github.com/babashka/babashka/issues/1291)); `bb prepare` pre-caches these pods
 - `recur` in a `reify`, `deftype` or `defrecord` method takes the parameters after `this` ([babashka/sci#1146](https://github.com/babashka/sci/pull/1146))
 - `recur` in `lazy-seq` takes no args and reruns the body ([babashka/sci#1145](https://github.com/babashka/sci/issues/1145))
 - Fix `lazy-seq` in a recurring `loop` or fn reading the locals of a later iteration

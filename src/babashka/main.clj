@@ -1086,6 +1086,24 @@ Use bb run --help to show this help output.
                                    {})
                                res))))
                          (bundled-source namespace)
+                         ;; classpath pod manifest discovery (babashka#1291): a
+                         ;; dependency may ship a wrapper with a pod manifest;
+                         ;; only consulted on a namespace miss so that there is
+                         ;; no classpath scanning cost on startup
+                         (when-not reload
+                           (when-let [[pod-name manifest]
+                                      (pods/find-classpath-manifest-for-namespace
+                                       namespace)]
+                             (let [pod-spec (symbol pod-name)]
+                               (if uberscript
+                                 (do
+                                   (swap! uberscript-sources conj
+                                          (format
+                                           "(babashka.pods/load-pod '%s \"%s\" '{:cache true})\n"
+                                           pod-spec (:pod/version manifest)))
+                                   {})
+                                 (pods/load-pod pod-spec {:cache true
+                                                          :manifest manifest})))))
                          (case namespace
                            clojure.core.specs.alpha
                            (binding [*out* *err*]
@@ -1140,10 +1158,16 @@ Use bb run --help to show this help output.
                            (when-not (instance? clojure.lang.IExceptionInfo e)
                              (.printStackTrace e)))
                          (System/exit 1)))))
-            _ (when-let [pods (:pods @common/bb-edn)]
+            _ (when-let [pod-coords (:pods @common/bb-edn)]
                 (when-let [pod-metadata (pods/load-pods-metadata
-                                         pods {:download-only (download-only?)})]
+                                         pod-coords {:download-only (download-only?)})]
                   (vreset! pod-namespaces pod-metadata)))
+            ;; bb prepare also pre-caches pods discovered through wrapper
+            ;; manifests on the classpath (babashka#1291)
+            _ (when prepare
+                (when-let [pod-metadata (seq (pods/load-classpath-pods-metadata
+                                              {:download-only (download-only?)}))]
+                  (vswap! pod-namespaces merge pod-metadata)))
             [expressions exit-code]
             (cond expressions [expressions nil]
                   main
