@@ -8,8 +8,7 @@
    [babashka.fs :as fs]
    [babashka.test-utils :as tu]
    [clojure.string :as str]
-   [clojure.test :refer [deftest is testing]])
-  (:import [java.io StringWriter]))
+   [clojure.test :refer [deftest is testing]]))
 
 (defn- wrapper-dir!
   "Creates a fake wrapper library directory containing:
@@ -58,9 +57,14 @@
                          "(babashka.pods/load-pod (quote test/classpath-pod)) (require (quote test.classpath-pod)) (println ((resolve (quote test.classpath-pod/greet)) :hi))")]
           (is (str/includes? out "hello from classpath pod"))))
       (testing "without a manifest the old error message is preserved"
-        (let [err (StringWriter.)]
-          (is (thrown? Exception
-                       (tu/bb {:err err} "-e"
-                              "(babashka.pods/load-pod (quote test/not-on-classpath))")))
-          (is (str/includes? (str err) "Version or path must be provided")))))
+        ;; note: bb-native ignores an {:err ...} option and reports stderr via
+        ;; the ex-info it throws, so we read the message/ex-data instead of a
+        ;; StringWriter, which only works on the JVM
+        (let [e (try
+                  (tu/bb nil "-e"
+                         "(babashka.pods/load-pod (quote test/not-on-classpath))")
+                  (catch Exception e e))]
+          (is (some? e))
+          (is (str/includes? (str (when e (or (:stderr (ex-data e)) (.getMessage e))))
+                             "Version or path must be provided")))))
     (println "Skipping classpath pod test because BABASHKA_CLASSPATH_POD_TEST isn't set to true.")))
