@@ -39,19 +39,12 @@
 (alter-meta! #'exec merge (select-keys (meta #'process/exec) [:doc :arglists]))
 
 (def process-namespace
-  {'parse-args  (copy-var process/parse-args tns)
-   'process*    (copy-var process/process* tns)
-   'process     (copy-var process tns)
-   'check       (copy-var process/check tns)
-   'pb          (copy-var pb tns)
-   'start       (copy-var process/start tns)
-   'pipeline    (copy-var process/pipeline tns)
-   '$           (copy-var process/$ tns)
-   'sh          (copy-var sh tns)
-   'tokenize    (copy-var process/tokenize tns)
-   '*defaults*  defaults
-   'destroy     (copy-var process/destroy tns)
-   'destroy-tree (copy-var process/destroy-tree tns)
-   'exec (copy-var exec tns)
-   'shell (copy-var shell tns)
-   'alive? (copy-var process/alive? tns)})
+  (merge (sci/copy-ns babashka.process tns
+                      {:exclude [*defaults* process process* pb sh shell exec]})
+         {'*defaults* defaults
+          'process (copy-var process tns)
+          'process* (copy-var process* tns)
+          'pb (copy-var pb tns)
+          'sh (copy-var sh tns)
+          'shell (copy-var shell tns)
+          'exec (copy-var exec tns)}))
