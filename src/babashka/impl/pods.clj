@@ -2,13 +2,23 @@
   {:no-doc true}
   (:refer-clojure :exclude [read])
   (:require
+   [babashka.fs :as fs]
+   [babashka.impl.classpath :as cp]
    [babashka.impl.common :refer [bb-edn ctx]]
+   [babashka.pods.impl.resolver :as resolver]
    [babashka.pods.sci :as pods]
    [clojure.java.io :as io]
-   [sci.core :as sci]))
+   [clojure.string :as str]
+   [sci.core :as sci])
+  (:import [java.util.zip ZipEntry ZipFile]))
 
-(defn load-pod [& args]
-  (apply pods/load-pod (ctx) args))
+(defn load-pod
+  ([pod-spec] (load-pod pod-spec nil))
+  ([pod-spec version opts] (load-pod pod-spec (assoc opts :version version)))
+  ([pod-spec opts]
+   (pods/load-pod (ctx) pod-spec
+                  (merge {:resource-fn cp/resource}
+                         (if (string? opts) {:version opts} opts)))))
 
 (defn load-pods-metadata [pods-map opts]
   (reduce-kv
@@ -17,7 +27,8 @@
              (condp #(contains? %2 %1) coord
                :version
                (pods/load-pod-metadata pod-spec
-                                       (merge opts {:cache true}
+                                       (merge opts {:cache true
+                                                   :resource-fn cp/resource}
                                               (select-keys coord [:version :cache])))
 
                :path
@@ -32,6 +43,35 @@
                              "Use :version for registry-hosted pods or :path "
                              "for pods on your local filesystem."))))))
     {} pods-map))
+
+(defn- manifest-coord [rel-path]
+  (let [[ns-part name-part version file-name] (str/split rel-path #"/")]
+    (when (= "manifest.edn" file-name)
+      [(symbol ns-part name-part) version])))
+
+(defn- classpath-manifest-coords [root]
+  (cond
+    (fs/directory? root)
+    (let [base (fs/path root resolver/manifest-prefix)]
+      (when (fs/directory? base)
+        (keep #(manifest-coord (str/join "/" (map str (fs/components (fs/relativize base %)))))
+              (fs/glob base "*/*/*/manifest.edn"))))
+    (and (fs/regular-file? root) (str/ends-with? (str root) ".jar"))
+    (with-open [zf (ZipFile. (fs/file root))]
+      (let [prefix (str resolver/manifest-prefix "/")]
+        (into []
+              (keep (fn [^ZipEntry e]
+                      (let [n (.getName e)]
+                        (when (str/starts-with? n prefix)
+                          (manifest-coord (subs n (count prefix)))))))
+              (enumeration-seq (.entries zf)))))))
+
+(defn prepare-classpath-pods!
+  "Downloads every pod with a manifest under META-INF/babashka/pods/manifests on the classpath."
+  []
+  (doseq [^java.net.URL url (.getURLs ^java.net.URLClassLoader @cp/the-url-loader)
+          [qsym version] (classpath-manifest-coords (fs/path (.toURI url)))]
+    (resolver/resolve qsym version false cp/resource)))
 
 (def podns (sci/create-ns 'babashka.pods nil))
 

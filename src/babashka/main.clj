@@ -1144,6 +1144,7 @@ Use bb run --help to show this help output.
                 (when-let [pod-metadata (pods/load-pods-metadata
                                          pods {:download-only (download-only?)})]
                   (vreset! pod-namespaces pod-metadata)))
+            _ (when prepare (pods/prepare-classpath-pods!))
             [expressions exit-code]
             (cond expressions [expressions nil]
                   main

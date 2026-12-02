@@ -42,7 +42,10 @@ echo "running tests part 5"
 lein test :only babashka.classpath-test/classpath-env-test
 
 export BABASHKA_POD_TEST=true
-lein test :only babashka.pod-test
+lein test :only babashka.pod-test/pod-test
+
+export BABASHKA_CLASSPATH_POD_TEST=true
+env -u BABASHKA_PRELOADS -u BABASHKA_CLASSPATH BABASHKA_PODS_DIR="$(mktemp -d)" lein test :only babashka.pod-test/classpath-pod-test
 
 export BABASHKA_SOCKET_REPL_TEST=true
 lein test :only babashka.impl.socket-repl-test
