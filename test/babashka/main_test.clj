@@ -1087,6 +1087,28 @@ true")))
 (deftest get-watches-test
   (is (true? (bb nil "(map? (.getWatches (doto (atom nil) (add-watch :foo (fn [k r o n])))))"))))
 
+(deftest iref-test
+  (testing "deftype and reify of clojure.lang.IRef dispatch add-watch and get-validator"
+    (is (= [[42 true :v true] [42 true :v true]]
+           (bb nil "
+(deftype R [^:volatile-mutable watches]
+  clojure.lang.IRef
+  (deref [_] 42)
+  (addWatch [this k f] (set! watches (assoc watches k f)) this)
+  (getWatches [_] watches)
+  (getValidator [_] :v))
+(def state (atom {}))
+(def r (reify clojure.lang.IRef
+  (deref [_] 42)
+  (addWatch [this k f] (swap! state assoc k f) this)
+  (getWatches [_] @state)
+  (getValidator [_] :v)))
+(mapv (fn [x]
+        [@x (identical? x (add-watch x :k inc)) (get-validator x) (instance? clojure.lang.IRef x)])
+      [(->R {}) r])"))))
+  (testing "set-validator! and get-validator on an agent call the host implementation"
+    (is (true? (bb nil "(def a (agent 1)) (set-validator! a pos?) (= pos? (get-validator a))")))))
+
 (deftest tools-reader-test
   (is (= :user/foo (bb nil "(require '[clojure.tools.reader :as r]) (r/read-string \"::foo\")")))
   (is (= :clojure.tools.reader/foo (bb nil "(require '[clojure.tools.reader :as r]) (r/read-string \"::r/foo\")")))
