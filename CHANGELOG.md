@@ -11,12 +11,22 @@ A preview of the next release can be installed from
 
 ### Enhancements / fixes
 
+- Compatibility with [flex](https://github.com/lilactown/flex), pending [lilactown/flex#15](https://github.com/lilactown/flex/pull/15)
+- Allow `deftype`, `defrecord` and `reify` to implement `clojure.lang.IRef`, for `add-watch`, `remove-watch`, `set-validator!` and `get-validator` ([babashka/sci#1164](https://github.com/babashka/sci/pull/1164))
+- Allow `deftype` to implement `clojure.lang.IFn` ([babashka/sci#1158](https://github.com/babashka/sci/pull/1158))
+- Call the new value of a mutable `deftype` field after `set!` ([babashka/sci#1159](https://github.com/babashka/sci/pull/1159))
+- Allow `(set! (.-x this) v)` on a mutable `deftype` field ([babashka/sci#1161](https://github.com/babashka/sci/pull/1161))
+- Throw `ClassCastException` when calling a `deftype` or `defrecord` without `IFn` ([babashka/sci#1162](https://github.com/babashka/sci/pull/1162))
+- Fix `swap!` and `swap-vals!` with 3 or more extra args on a `deftype`, `defrecord` or `reify` of `IAtom` ([babashka/sci#1160](https://github.com/babashka/sci/issues/1160))
 - `recur` in a `reify`, `deftype` or `defrecord` method takes the parameters after `this` ([babashka/sci#1146](https://github.com/babashka/sci/pull/1146))
 - `recur` in `lazy-seq` takes no args and reruns the body ([babashka/sci#1145](https://github.com/babashka/sci/issues/1145))
 - Fix `lazy-seq` in a recurring `loop` or fn reading the locals of a later iteration
-- Throw "Can only recur from tail position" for `recur` in a call argument or an `if` test ([babashka/sci#1153](https://github.com/babashka/sci/pull/1153), [babashka/sci#1154](https://github.com/babashka/sci/pull/1154))
+- Throw "Can only recur from tail position" for `recur` in a call argument, in function position or in an `if` test ([babashka/sci#1153](https://github.com/babashka/sci/pull/1153), [babashka/sci#1154](https://github.com/babashka/sci/pull/1154))
 - Throw "Can't have 2 overloads with same arity" for a fn with two fixed arities of the same count ([babashka/sci#1155](https://github.com/babashka/sci/pull/1155))
 - Throw "Can't have fixed arity function with more params than variadic function" for `(fn ([a b] 1) ([a & r] 2))` ([babashka/sci#1156](https://github.com/babashka/sci/pull/1156))
+- Allow a type hint that names a host interface SCI implements as a protocol, such as `^clojure.lang.IDeref` ([babashka/sci#1152](https://github.com/babashka/sci/pull/1152))
+- Speed up map literals with non-constant keys or values, about 6x ([babashka/sci#1149](https://github.com/babashka/sci/pull/1149))
+- Speed up `swap!` and `swap-vals!` with extra args, about 3.5x ([babashka/sci#1150](https://github.com/babashka/sci/pull/1150))
 - Bump `process` to `0.6.26`
 
 ### Dependencies
