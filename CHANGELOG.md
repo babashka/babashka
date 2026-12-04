@@ -11,6 +11,13 @@ A preview of the next release can be installed from
 
 ### Enhancements / fixes
 
+- Compatibility with [flex](https://github.com/lilactown/flex), pending [lilactown/flex#15](https://github.com/lilactown/flex/pull/15)
+- Allow `deftype`, `defrecord` and `reify` to implement `clojure.lang.IRef`, for `add-watch`, `remove-watch`, `set-validator!` and `get-validator` ([babashka/sci#1164](https://github.com/babashka/sci/pull/1164))
+- Allow `deftype` to implement `clojure.lang.IFn` ([babashka/sci#1158](https://github.com/babashka/sci/pull/1158))
+- Call the new value of a mutable `deftype` field after `set!` ([babashka/sci#1159](https://github.com/babashka/sci/pull/1159))
+- Allow `(set! (.-x this) v)` on a mutable `deftype` field ([babashka/sci#1161](https://github.com/babashka/sci/pull/1161))
+- Throw `ClassCastException` when calling a `deftype` or `defrecord` without `IFn` ([babashka/sci#1162](https://github.com/babashka/sci/pull/1162))
+- Fix `swap!` and `swap-vals!` with 3 or more extra args on a `deftype`, `defrecord` or `reify` of `IAtom` ([babashka/sci#1160](https://github.com/babashka/sci/issues/1160))
 - `recur` in a `reify`, `deftype` or `defrecord` method takes the parameters after `this` ([babashka/sci#1146](https://github.com/babashka/sci/pull/1146))
 - `recur` in `lazy-seq` takes no args and reruns the body ([babashka/sci#1145](https://github.com/babashka/sci/issues/1145))
 - Fix `lazy-seq` in a recurring `loop` or fn reading the locals of a later iteration
