@@ -185,13 +185,11 @@
    'await-for (copy-core-var await-for)
    'error-handler (copy-core-var error-handler)
    'error-mode (copy-core-var error-mode)
-   'get-validator (copy-core-var get-validator)
    'send (copy-core-var send)
    'send-off (copy-core-var send-off)
    'send-via (copy-core-var send-via)
    'release-pending-sends (copy-core-var release-pending-sends)
    'restart-agent (copy-core-var restart-agent)
-   'set-validator! (copy-core-var set-validator!)
    'set-error-handler! (copy-core-var set-error-handler!)
    'set-error-mode! (copy-core-var set-error-mode!)
    ;; end agents

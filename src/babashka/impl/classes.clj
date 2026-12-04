@@ -907,7 +907,7 @@
                       clojure.lang.IReduce
                       clojure.lang.IReduceInit
                       clojure.lang.IKVReduce
-                      clojure.lang.IRef
+                      ;; clojure.lang.IRef ;; implemented as protocol in sci
                       clojure.lang.ISeq
                       clojure.lang.IPersistentVector
                       clojure.lang.ITransientCollection
