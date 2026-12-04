@@ -23,6 +23,7 @@ A preview of the next release can be installed from
 
 - Bump `jline` to `4.7.1`
 - Bump `http-kit` to `2.9.0-RC1`
+- Bump Clojure to `1.12.8`
 
 ## 1.13.230 (2026-11-19)
 
