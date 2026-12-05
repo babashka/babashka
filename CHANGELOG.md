@@ -13,6 +13,7 @@ A preview of the next release can be installed from
 
 - Compatibility with [flex](https://github.com/lilactown/flex), pending [lilactown/flex#15](https://github.com/lilactown/flex/pull/15)
 - Speed up arithmetic and comparisons on longs, about 1.5x on arithmetic loops ([babashka/sci#1166](https://github.com/babashka/sci/pull/1166))
+- Throw `ClassCastException` if a fn passed as a functional interface with a `boolean` method returns a non-boolean, e.g. `(.removeIf coll #{1 2})` ([CLJ-2997](https://clojure.atlassian.net/browse/CLJ-2997))
 - Fall back to the runtime class for interop if the hinted class lacks the member, e.g. `(.getMessage ^Object e)` ([babashka/sci#1165](https://github.com/babashka/sci/pull/1165))
 - Allow `deftype`, `defrecord` and `reify` to implement `clojure.lang.IRef`, for `add-watch`, `remove-watch`, `set-validator!` and `get-validator` ([babashka/sci#1164](https://github.com/babashka/sci/pull/1164))
 - Allow `deftype` to implement `clojure.lang.IFn` ([babashka/sci#1158](https://github.com/babashka/sci/pull/1158))
