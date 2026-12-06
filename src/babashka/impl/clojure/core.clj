@@ -128,10 +128,11 @@
   ([aseq]
    (let [s (seq aseq)]
      (try (clojure.lang.RT/seqToTypedArray s)
-          (catch IllegalArgumentException e
-            (throw e))
-          (catch Throwable _
-            (clojure.lang.RT/seqToTypedArray Object s)))))
+          (catch Throwable e
+            (if (= "org.graalvm.nativeimage.MissingReflectionRegistrationError"
+                   (.getName (class e)))
+              (clojure.lang.RT/seqToTypedArray Object s)
+              (throw e))))))
   ([type aseq]
    (clojure.lang.RT/seqToTypedArray type (seq aseq))))
 
