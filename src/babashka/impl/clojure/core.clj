@@ -126,9 +126,12 @@
   {:added "1.0"
    :static true}
   ([aseq]
-   (try (clojure.lang.RT/seqToTypedArray (seq aseq))
-        (catch Throwable _
-          (clojure.lang.RT/seqToTypedArray Object (seq aseq)))))
+   (let [s (seq aseq)]
+     (try (clojure.lang.RT/seqToTypedArray s)
+          (catch IllegalArgumentException e
+            (throw e))
+          (catch Throwable _
+            (clojure.lang.RT/seqToTypedArray Object s)))))
   ([type aseq]
    (clojure.lang.RT/seqToTypedArray type (seq aseq))))
 

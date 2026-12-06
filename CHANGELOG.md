@@ -11,6 +11,7 @@ A preview of the next release can be installed from
 
 ### Enhancements / fixes
 
+- [#2304](https://github.com/babashka/babashka/issues/2304): `into-array` throws on mixed element types such as `["a" 1]`
 - Compatibility with [flex](https://github.com/lilactown/flex), pending [lilactown/flex#15](https://github.com/lilactown/flex/pull/15)
 - Speed up arithmetic and comparisons on longs, about 1.5x on arithmetic loops ([babashka/sci#1166](https://github.com/babashka/sci/pull/1166))
 - Throw `ClassCastException` if a fn passed as a functional interface with a `boolean` method returns a non-boolean, e.g. `(.removeIf coll #{1 2})` ([CLJ-2997](https://clojure.atlassian.net/browse/CLJ-2997))
