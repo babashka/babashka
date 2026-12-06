@@ -131,7 +131,11 @@
           (catch Throwable e
             (if (= "org.graalvm.nativeimage.MissingReflectionRegistrationError"
                    (.getName (class e)))
-              (clojure.lang.RT/seqToTypedArray Object s)
+              (let [c (class (first s))]
+                (doseq [x s]
+                  (when-not (or (nil? x) (instance? c x))
+                    (throw (IllegalArgumentException. "array element type mismatch"))))
+                (clojure.lang.RT/seqToTypedArray Object s))
               (throw e))))))
   ([type aseq]
    (clojure.lang.RT/seqToTypedArray type (seq aseq))))

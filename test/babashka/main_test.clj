@@ -1072,7 +1072,9 @@ true")))
   (is (= :f (bb nil "(first (first (into-array [(into-array [:f])])))")))
   (testing "mixed element types throw IllegalArgumentException"
     (is (= 'java.lang.IllegalArgumentException
-           (bb nil "(try (into-array [\"a\" 1]) (catch Exception e (symbol (.getName (class e)))))")))))
+           (bb nil "(try (into-array [\"a\" 1]) (catch Exception e (symbol (.getName (class e)))))")))
+    (is (= 'java.lang.IllegalArgumentException
+           (bb nil "(try (into-array [:a \"b\"]) (catch Exception e (symbol (.getName (class e)))))")))))
 
 (deftest var-names-test
   (testing "for all public vars, ns/symbol from ns map matches metadata"
