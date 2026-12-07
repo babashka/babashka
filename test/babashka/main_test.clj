@@ -1141,6 +1141,12 @@ true")))
   (testing "clojure.main/repl-read reads a form from *in*"
     (is (= '(+ 1 2) (bb nil "-e" "(binding [*in* (clojure.lang.LineNumberingPushbackReader. (java.io.StringReader. \"(+ 1 2)\"))] (clojure.main/repl-read :prompt :exit))")))))
 
+(deftest reader-tag-line-test
+  (testing "a var defined after a reader tag gets the line of its form"
+    (is (= 3 (bb nil "-e" "(binding [*data-readers* {'foo identity}] (load-string \"\\n#foo\\n(defn f [])\")) (:line (meta #'f))"))))
+  (testing "a var defined inside #? gets the line of its form"
+    (is (= 3 (bb nil "-e" "(load-string \"\\n#?(:clj\\n (defn g []))\") (:line (meta #'g))")))))
+
 ;;;; Scratch
 
 (comment
