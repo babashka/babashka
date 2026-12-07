@@ -9,33 +9,51 @@ A preview of the next release can be installed from
 
 ## Unreleased
 
-### Enhancements / fixes
+### Highlights
 
-- [#2306](https://github.com/babashka/babashka/issues/2306): a var defined after a reader tag such as `#dbg`, or inside `#?`, gets the line of its form
-- [#2304](https://github.com/babashka/babashka/issues/2304): `into-array` throws on mixed element types such as `["a" 1]`
-- Compatibility with [flex](https://github.com/lilactown/flex)
+- Compatibility with [flex](https://github.com/lilactown/flex), a reactive signals library
+- Speed up arithmetic on longs (about 1.5x), map literals (about 6x) and `swap!` with extra args (about 3.5x)
+- `deftype` can implement `IFn` and `IRef`, and `set!` works on its mutable fields
+- Compiler errors that match Clojure for `recur` outside tail position and invalid fn arities
+- Upgrades: Clojure `1.12.8`, `jline` `4.7.1`, `http-kit` `2.9.0-RC1`
+
+### Performance
+
 - Speed up arithmetic and comparisons on longs, about 1.5x on arithmetic loops ([babashka/sci#1166](https://github.com/babashka/sci/pull/1166))
-- Throw `ClassCastException` if a fn passed as a functional interface with a `boolean` method returns a non-boolean, e.g. `(.removeIf coll #{1 2})` ([CLJ-2997](https://clojure.atlassian.net/browse/CLJ-2997))
-- Fall back to the runtime class for interop if the hinted class lacks the member, e.g. `(.getMessage ^Object e)` ([babashka/sci#1165](https://github.com/babashka/sci/pull/1165))
-- Allow `deftype`, `defrecord` and `reify` to implement `clojure.lang.IRef`, for `add-watch`, `remove-watch`, `set-validator!` and `get-validator` ([babashka/sci#1164](https://github.com/babashka/sci/pull/1164))
-- Allow `deftype` to implement `clojure.lang.IFn` ([babashka/sci#1158](https://github.com/babashka/sci/pull/1158))
-- Call the new value of a mutable `deftype` field after `set!` ([babashka/sci#1159](https://github.com/babashka/sci/pull/1159))
-- Allow `(set! (.-x this) v)` on a mutable `deftype` field ([babashka/sci#1161](https://github.com/babashka/sci/pull/1161))
-- Throw `ClassCastException` when calling a `deftype` or `defrecord` without `IFn` ([babashka/sci#1162](https://github.com/babashka/sci/pull/1162))
-- Fix `swap!` and `swap-vals!` with 3 or more extra args on a `deftype`, `defrecord` or `reify` of `IAtom` ([babashka/sci#1160](https://github.com/babashka/sci/issues/1160))
-- `recur` in a `reify`, `deftype` or `defrecord` method takes the parameters after `this` ([babashka/sci#1146](https://github.com/babashka/sci/pull/1146))
-- `recur` in `lazy-seq` takes no args and reruns the body ([babashka/sci#1145](https://github.com/babashka/sci/issues/1145))
-- Fix `lazy-seq` in a recurring `loop` or fn reading the locals of a later iteration
-- Throw "Can only recur from tail position" for `recur` in a call argument, in function position or in an `if` test ([babashka/sci#1153](https://github.com/babashka/sci/pull/1153), [babashka/sci#1154](https://github.com/babashka/sci/pull/1154))
-- Throw "Can't have 2 overloads with same arity" for a fn with two fixed arities of the same count ([babashka/sci#1155](https://github.com/babashka/sci/pull/1155))
-- Throw "Can't have fixed arity function with more params than variadic function" for `(fn ([a b] 1) ([a & r] 2))` ([babashka/sci#1156](https://github.com/babashka/sci/pull/1156))
-- Allow a type hint that names a host interface SCI implements as a protocol, such as `^clojure.lang.IDeref` ([babashka/sci#1152](https://github.com/babashka/sci/pull/1152))
 - Speed up map literals with non-constant keys or values, about 6x ([babashka/sci#1149](https://github.com/babashka/sci/pull/1149))
 - Speed up `swap!` and `swap-vals!` with extra args, about 3.5x ([babashka/sci#1150](https://github.com/babashka/sci/pull/1150))
-- Bump `process` to `0.6.26`
+
+### deftype, defrecord and reify
+
+- `deftype` can implement `clojure.lang.IFn` ([babashka/sci#1158](https://github.com/babashka/sci/pull/1158))
+- `deftype`, `defrecord` and `reify` can implement `clojure.lang.IRef`, for `add-watch` and `set-validator!` ([babashka/sci#1164](https://github.com/babashka/sci/pull/1164))
+- `(set! (.-x this) v)` works on a mutable field, and the new value is used afterwards ([babashka/sci#1159](https://github.com/babashka/sci/pull/1159), [babashka/sci#1161](https://github.com/babashka/sci/pull/1161))
+- Calling a `deftype` or `defrecord` without `IFn` throws `ClassCastException` ([babashka/sci#1162](https://github.com/babashka/sci/pull/1162))
+- `swap!` with 3 or more extra args works on an `IAtom` implementation ([babashka/sci#1160](https://github.com/babashka/sci/issues/1160))
+- `recur` in a method takes the parameters after `this` ([babashka/sci#1146](https://github.com/babashka/sci/pull/1146))
+
+### Compiler errors that match Clojure
+
+- `recur` outside tail position throws "Can only recur from tail position" ([babashka/sci#1153](https://github.com/babashka/sci/pull/1153), [babashka/sci#1154](https://github.com/babashka/sci/pull/1154))
+- Invalid fn arities throw Clojure's errors, e.g. two overloads with the same arity ([babashka/sci#1155](https://github.com/babashka/sci/pull/1155), [babashka/sci#1156](https://github.com/babashka/sci/pull/1156))
+
+### Interop
+
+- Fall back to the runtime class if the hinted class lacks the member, e.g. `(.getMessage ^Object e)` ([babashka/sci#1165](https://github.com/babashka/sci/pull/1165))
+- Allow a type hint such as `^clojure.lang.IDeref` ([babashka/sci#1152](https://github.com/babashka/sci/pull/1152))
+- `(.removeIf coll #{1 2})` and similar throw `ClassCastException` if the fn returns a non-boolean ([CLJ-2997](https://clojure.atlassian.net/browse/CLJ-2997))
+- [#2304](https://github.com/babashka/babashka/issues/2304): `into-array` throws on mixed element types such as `["a" 1]`
+
+### Other fixes
+
+- Compatibility with [flex](https://github.com/lilactown/flex)
+- [#2306](https://github.com/babashka/babashka/issues/2306): a var defined after a reader tag such as `#dbg`, or inside `#?`, gets the line of its form
+- `recur` in `lazy-seq` takes no args and reruns the body ([babashka/sci#1145](https://github.com/babashka/sci/issues/1145))
+- Fix `lazy-seq` in a recurring `loop` or fn reading the locals of a later iteration
 
 ### Dependencies
 
+- Bump `process` to `0.6.26`
 - Bump `edamame` to `1.6.45`
 - Bump `jline` to `4.7.1`
 - Bump `http-kit` to `2.9.0-RC1`
