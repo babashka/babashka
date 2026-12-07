@@ -11,6 +11,7 @@ A preview of the next release can be installed from
 
 ### Enhancements / fixes
 
+- [#2306](https://github.com/babashka/babashka/issues/2306): a var defined after a reader tag such as `#dbg`, or inside `#?`, gets the line of its form
 - [#2304](https://github.com/babashka/babashka/issues/2304): `into-array` throws on mixed element types such as `["a" 1]`
 - Compatibility with [flex](https://github.com/lilactown/flex), pending [lilactown/flex#15](https://github.com/lilactown/flex/pull/15)
 - Speed up arithmetic and comparisons on longs, about 1.5x on arithmetic loops ([babashka/sci#1166](https://github.com/babashka/sci/pull/1166))
@@ -35,6 +36,7 @@ A preview of the next release can be installed from
 
 ### Dependencies
 
+- Bump `edamame` to `1.6.45`
 - Bump `jline` to `4.7.1`
 - Bump `http-kit` to `2.9.0-RC1`
 - Bump Clojure to `1.12.8`

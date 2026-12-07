@@ -26,7 +26,7 @@
                    :flaky :flaky}
   :jvm-opts ["--enable-preview" "--enable-native-access=ALL-UNNAMED"]
   :dependencies [[org.clojure/clojure "1.12.8"]
-                 [borkdude/edamame "1.6.44"]
+                 [borkdude/edamame "1.6.45"]
                  [org.clojure/tools.cli "1.4.256"]
                  [cheshire "6.2.1"]
                  [org.clojure/data.json "2.5.2"]
