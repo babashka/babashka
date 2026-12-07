@@ -9,6 +9,14 @@ A preview of the next release can be installed from
 
 ## Unreleased
 
+### Highlights
+
+- Compatibility with [flex](https://github.com/lilactown/flex), a reactive signals library
+- Speed up arithmetic on longs (about 1.5x), map literals (about 6x) and `swap!` with extra args (about 3.5x)
+- `deftype` can implement `IFn` and `IRef`, and `set!` works on its mutable fields
+- Compiler errors that match Clojure for `recur` outside tail position and invalid fn arities
+- Clojure `1.12.8`, `jline` `4.7.1`, `http-kit` `2.9.0-RC1`
+
 ### Performance
 
 - Speed up arithmetic and comparisons on longs, about 1.5x on arithmetic loops ([babashka/sci#1166](https://github.com/babashka/sci/pull/1166))
