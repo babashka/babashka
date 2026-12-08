@@ -7,6 +7,12 @@ A preview of the next release can be installed from
 
 [Babashka](https://github.com/babashka/babashka): Native, fast starting Clojure interpreter for scripting
 
+<!-- Dev checklist: -->
+
+<!-- - [ ] check for new releases of tools.deps, tools.deps.edn, tools.gitlibs and tools.build against script/vendored.edn -->
+<!-- - [ ] bump each with bb script/vendor_bundled_sources.clj <lib> <version> -->
+<!-- - [ ] check that the MIMA version tools.deps depends on still uses Maven 3.9.16 and resolver 1.9.27 -->
+
 ## Unreleased
 
 - Bump `tools.deps` to `0.33.1655`
