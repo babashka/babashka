@@ -32,7 +32,7 @@
         client)))
 
 ;; The bundled tools.deps; script/vendor_bundled_sources.clj keeps it current.
-(def ^:private tools-deps-version "0.31.1638")
+(def ^:private tools-deps-version "0.33.1655")
 
 (defn- user-agent
   "Returns the aether.connector.userAgent system property, or

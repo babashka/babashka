@@ -393,7 +393,7 @@
     (when (not= pins bumped)
       (doseq [[lib version] (remove (fn [[k v]] (= v (pins k))) bumped)]
         (spit pins-file (str/replace (slurp pins-file)
-                                     (re-pattern (str "(?m)^(\\s*" (java.util.regex.Pattern/quote (str lib)) "\\s+)\"[^\"]+\""))
+                                     (re-pattern (str "(?m)^(\\s*\\{?\\s*" (java.util.regex.Pattern/quote (str lib)) "\\s+)\"[^\"]+\""))
                                      (str "$1\"" version "\""))))
       (println "\nscript/vendored.edn updated"))
     (fs/delete-tree old)
