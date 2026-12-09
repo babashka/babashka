@@ -17,6 +17,7 @@ A preview of the next release can be installed from
 
 - Bump `tools.deps` to `0.33.1655`
 - Bump `tools.deps.edn` to `0.11.67`
+- Bump `http-kit` to `2.9.0`
 
 ## 1.13.231 (2026-12-07)
 
