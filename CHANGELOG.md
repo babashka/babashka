@@ -19,6 +19,7 @@ A preview of the next release can be installed from
 - Bump `tools.deps.edn` to `0.11.67`
 - Bump `http-kit` to `2.9.0`
 - Bump `http-client` to `0.4.27`
+- Bump `fs` to `0.5.35`
 - Speed up arithmetic and comparisons on doubles, 1.4x to 1.9x on arithmetic loops ([babashka/sci#1171](https://github.com/babashka/sci/pull/1171))
 - Speed up core calls with computed arguments such as `(+ (* a b) c)`, 1.2x to 1.3x on arithmetic loops ([babashka/sci#1172](https://github.com/babashka/sci/pull/1172))
 - Speed up `+`, `-`, `*`, `/`, `max` and `min` with 3 to 16 arguments, about 2.4x on arithmetic loops ([babashka/sci#1173](https://github.com/babashka/sci/pull/1173))
