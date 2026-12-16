@@ -15,6 +15,8 @@ A preview of the next release can be installed from
 
 ## Unreleased
 
+Check out our new project: [babashka/skills](https://github.com/babashka/skills): an agent skill that lists what bb includes and how to use it.
+
 - Bump `tools.deps` to `0.33.1655`
 - Bump `tools.deps.edn` to `0.11.67`
 - Bump `http-kit` to `2.9.0`
