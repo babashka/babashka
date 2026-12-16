@@ -526,8 +526,8 @@
   (with-bb-script 1690
     "(def server (babashka.nrepl.server/start-server! {:host \"127.0.0.1\" :port 1690 :quiet true}))"
     (fn []
-      (testing "-e prints output and the value of each form, no banner and no prompt"
-        (is (= ":out\nnil\n3\n" (tu/bb nil "repl" "--connect" "1690" "-e" "(println :out) (+ 1 2)"))))
+      (testing "-e prints output and non-nil values, no banner and no prompt"
+        (is (= ":out\n3\n" (tu/bb nil "repl" "--connect" "1690" "-e" "(println :out) (+ 1 2)"))))
       (testing "the next call sees a var from the previous call"
         (is (= {:out "#'user/y\n" :exit 0} (connected-eval "1690" "(def y 41)" "")))
         (is (= {:out "42\n" :exit 0} (connected-eval "1690" "(inc y)" ""))))
@@ -536,7 +536,15 @@
           (is (= 1 exit))
           (is (str/includes? out "ArithmeticException"))))
       (testing "the server's read-line reads stdin"
-        (is (= {:out "\"hello\"\n" :exit 0} (connected-eval "1690" "(read-line)" "hello\n")))))))
+        (is (= {:out "\"hello\"\n" :exit 0} (connected-eval "1690" "(read-line)" "hello\n"))))
+      (when-not tu/jvm?
+        (testing "SIGINT interrupts the eval on the server and gives exit code 130"
+          (let [proc (p/process ["./bb" "repl" "--connect" "1690" "-e" "(println :started) (Thread/sleep 30000)"]
+                                {:err :string})
+                out (java.io.BufferedReader. (java.io.InputStreamReader. ^java.io.InputStream (:out proc)))]
+            (is (= ":started" (.readLine out)))
+            (p/shell "kill" "-INT" (str (.pid ^Process (:proc proc))))
+            (is (= 130 (:exit @proc)))))))))
 
 (defn- scripted-line-reader
   "A LineReader answering readLine with `lines` in turn: a string is

@@ -730,19 +730,22 @@
 (defn- remote-eval
   "Evaluates `code` on the server and prints replies as they arrive.
   Ctrl-C interrupts evaluation on the server.
-  Returns true if the evaluation threw."
-  [client read-input code]
-  (let [signal (Signal. "INT")
-        handler (reify SignalHandler (handle [_ _] ((:interrupt client))))
-        previous (Signal/handle signal handler)
-        on-reply (reply-handler client read-input)
-        threw (volatile! false)]
-    (try ((:eval client) code (fn [reply]
-                                (when (some #{"eval-error"} (:status reply))
-                                  (vreset! threw true))
-                                (on-reply reply)))
-         @threw
-         (finally (Signal/handle signal previous)))))
+  Returns :interrupted if the evaluation was interrupted, :error if it threw,
+  or nil. With `skip-nil?`, nil values are not printed."
+  ([client read-input code] (remote-eval client read-input code false))
+  ([client read-input code skip-nil?]
+   (let [signal (Signal. "INT")
+         handler (reify SignalHandler (handle [_ _] ((:interrupt client))))
+         previous (Signal/handle signal handler)
+         on-reply (reply-handler client read-input)
+         outcome (volatile! nil)]
+     (try ((:eval client) code (fn [{:keys [status value] :as reply}]
+                                 (cond (some #{"interrupted"} status) (vreset! outcome :interrupted)
+                                       (and (some #{"eval-error"} status) (nil? @outcome)) (vreset! outcome :error))
+                                 (on-reply (cond-> reply
+                                             (and skip-nil? (= "nil" value)) (dissoc :value)))))
+          @outcome
+          (finally (Signal/handle signal previous))))))
 
 (defn- connected-opts
   "The REPL hooks for `client`, connected to `target`."
@@ -792,13 +795,16 @@
 
 (defn eval-connected!
   "Evaluates `code` on the nREPL server specified by `target` and prints the
-  replies. Returns the exit code, which is 1 if the evaluation threw and 0 if
-  it did not."
+  output and the non-nil values. Returns the exit code, which is 130 if the
+  evaluation was interrupted, 1 if it threw and 0 if it did not."
   [sci-ctx target code]
   (let [client (connect-client sci-ctx target)
         in @sci/in
         read-input #(when (some? (r/peek-char in)) (r/read-line in))]
-    (try (if (remote-eval client read-input code) 1 0)
+    (try (case (remote-eval client read-input code true)
+           :interrupted 130
+           :error 1
+           0)
          (finally ((:close client))))))
 
 (defn start-repl!

@@ -219,8 +219,7 @@ Evaluation:
 REPL:
 
   repl                 Start REPL.
-  repl --connect [addr] Connect to an nREPL server. Reads .nrepl-port by default.
-  repl --connect [addr] -e <expr> Evaluate an expression on the nREPL server and exit.
+  repl --connect [addr] Connect to an nREPL server. Reads .nrepl-port by default. With -e <expr>, evaluate and exit.
   socket-repl  [addr]  Start a socket REPL. Address defaults to localhost:1666.
   nrepl-server [addr]  Start nREPL server. Address defaults to localhost:1667.
 
