@@ -15,8 +15,6 @@ A preview of the next release can be installed from
 
 ## Unreleased
 
-Check out our new project: [babashka/skills](https://github.com/babashka/skills): an agent skill that lists what bb includes and how to use it.
-
 - Bump `tools.deps` to `0.33.1655`
 - Bump `tools.deps.edn` to `0.11.67`
 - Bump `http-kit` to `2.9.0`
@@ -36,6 +34,7 @@ Check out our new project: [babashka/skills](https://github.com/babashka/skills)
 - [#2316](https://github.com/babashka/babashka/issues/2316): on Windows, `*file*` of a namespace required from a directory is `C:\a\b.clj`, not `/C:/a/b.clj`
 - [#2318](https://github.com/babashka/babashka/issues/2318): send a settings.xml password as written if it does not decrypt, such as an unset `${env.NAME}`
 - Add `bb repl --connect [addr] -e <expr>` to evaluate an expression on an nREPL server and exit
+- Add [babashka/skills](https://github.com/babashka/skills), an agent skill for babashka
 
 ## 1.13.231 (2026-12-07)
 
