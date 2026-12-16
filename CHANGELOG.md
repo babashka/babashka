@@ -13,7 +13,7 @@ A preview of the next release can be installed from
 <!-- - [ ] bump each with bb script/vendor_bundled_sources.clj <lib> <version> -->
 <!-- - [ ] check that the MIMA version tools.deps depends on still uses Maven 3.9.16 and resolver 1.9.27 -->
 
-## Unreleased
+## 1.13.232 (2026-12-16)
 
 - Add `bb repl --connect [addr] -e <expr>` to evaluate an expression on an nREPL server and exit
 - Add [babashka/skills](https://github.com/babashka/skills), an agent skill for babashka
