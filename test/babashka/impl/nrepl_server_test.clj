@@ -538,13 +538,15 @@
       (testing "the server's read-line reads stdin"
         (is (= {:out "\"hello\"\n" :exit 0} (connected-eval "1690" "(read-line)" "hello\n"))))
       (when-not tu/jvm?
-        (testing "SIGINT interrupts the eval on the server and gives exit code 130"
+        (testing "SIGINT gives exit code 130 and prints Interrupted to stderr"
           (let [proc (p/process ["./bb" "repl" "--connect" "1690" "-e" "(println :started) (Thread/sleep 30000)"]
                                 {:err :string})
                 out (java.io.BufferedReader. (java.io.InputStreamReader. ^java.io.InputStream (:out proc)))]
             (is (= ":started" (.readLine out)))
             (p/shell "kill" "-INT" (str (.pid ^Process (:proc proc))))
-            (is (= 130 (:exit @proc)))))))))
+            (is (= 130 (:exit @proc)))
+            (is (str/includes? (:err @proc) "Interrupted"))
+            (is (nil? (.readLine out)))))))))
 
 (defn- scripted-line-reader
   "A LineReader answering readLine with `lines` in turn: a string is

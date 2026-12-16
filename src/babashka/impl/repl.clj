@@ -725,7 +725,8 @@
           ((:interrupt client))
           ((:stdin client) (if line (str line "\n") "")))))
     (when (some #{"interrupted"} status)
-      (sio/println "Interrupted"))))
+      (sci/with-bindings {sci/out @sci/err}
+        (sio/println "Interrupted")))))
 
 (defn- remote-eval
   "Evaluates `code` on the server and prints replies as they arrive.
