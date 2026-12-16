@@ -1,7 +1,8 @@
 (ns babashka.impl.classpath
   {:no-doc true}
   (:refer-clojure :exclude [add-classpath])
-  (:require [babashka.impl.clojure.main :refer [demunge]]
+  (:require [babashka.fs :as fs]
+            [babashka.impl.clojure.main :refer [demunge]]
             [clojure.java.io :as io]
             [clojure.string :as str]
             [sci.core :as sci])
@@ -10,6 +11,15 @@
 
 (set! *warn-on-reflection* true)
 
+(def ^:private windows? (fs/windows?))
+
+(defn- url-file->path
+  "Returns the file system path for url-file, the unescaped path of a file URL."
+  [^String url-file]
+  (if (and windows? (re-find #"^/[A-Za-z]:" url-file))
+    (.getPath (io/file (subs url-file 1)))
+    url-file))
+
 (defn getResource [^babashka.impl.URLClassLoader class-loader resource-paths url?]
   (some (fn [resource]
           (when-let [^java.net.URL res (.findResource class-loader resource)]
@@ -17,7 +27,7 @@
               res
               {:file (if (= "jar" (.getProtocol res))
                        resource
-                       (.getFile res))
+                       (url-file->path (.getFile res)))
                :source (slurp res)})))
         resource-paths))
 
