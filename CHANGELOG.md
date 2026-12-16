@@ -30,6 +30,7 @@ A preview of the next release can be installed from
 - Speed up map literals with up to 8 keyword keys and computed values, such as `{:id (:id row) :n (inc x)}`, 1.2x to 2.3x on loops that build such maps ([babashka/sci#1178](https://github.com/babashka/sci/pull/1178))
 - Speed up calls to a var with 1 or 2 arguments, such as `(f x)` with `f` a `defn`, 1.04x to 1.09x on loops of such calls ([babashka/sci#1179](https://github.com/babashka/sci/pull/1179))
 - Speed up analysis of `let`, 1.1x to 1.3x on loading a `let` form and about 4% on loading honey.sql ([babashka/sci#1180](https://github.com/babashka/sci/pull/1180))
+- [#2316](https://github.com/babashka/babashka/issues/2316): on Windows, `*file*` of a namespace required from a directory is `C:\a\b.clj`, not `/C:/a/b.clj`
 
 ## 1.13.231 (2026-12-07)
 

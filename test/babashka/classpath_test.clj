@@ -59,6 +59,18 @@
            (bb nil "--prn" "--classpath" (str (fs/file dir "tools-build.jar"))
                "(require 'clojure.tools.build.api) clojure.tools.build.api/version")))))
 
+(deftest required-namespace-file-test
+  (let [dir (fs/file (fs/create-temp-dir) "my proj")
+        src (fs/file dir "file_ns.clj")
+        path (.getPath src)]
+    (fs/create-dirs dir)
+    (spit src "(ns file-ns) (def file *file*) (defn f [])")
+    (testing "a namespace required from a directory gets the load-file path as *file* and :file"
+      (is (= [path path path]
+             (bb nil "--prn" "--classpath" (str dir)
+                 (format "(require 'file-ns) [file-ns/file (:file (meta #'file-ns/f)) (do (load-file %s) file-ns/file)]"
+                         (pr-str path))))))))
+
 (deftest classpath-test
   (is (= :my-script/bb
          (bb nil "--prn" "--classpath" "test-resources/babashka/src_for_classpath_test"
