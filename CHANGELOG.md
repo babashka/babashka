@@ -15,26 +15,13 @@ A preview of the next release can be installed from
 
 ## Unreleased
 
-- Bump `tools.deps` to `0.33.1655`
-- Bump `tools.deps.edn` to `0.11.67`
-- Bump `http-kit` to `2.9.0`
-- Bump `http-client` to `0.4.27`
-- Bump `fs` to `0.5.35`
-- Speed up arithmetic and comparisons on doubles, 1.4x to 1.9x on arithmetic loops ([babashka/sci#1171](https://github.com/babashka/sci/pull/1171))
-- Speed up core calls with computed arguments such as `(+ (* a b) c)`, 1.2x to 1.3x on arithmetic loops ([babashka/sci#1172](https://github.com/babashka/sci/pull/1172))
-- Speed up `+`, `-`, `*`, `/`, `max` and `min` with 3 to 16 arguments, about 2.4x on arithmetic loops ([babashka/sci#1173](https://github.com/babashka/sci/pull/1173))
-- Include the index and the array length in the message of an out-of-bounds `aget` ([babashka/sci#1174](https://github.com/babashka/sci/pull/1174))
-- Speed up calls to a local fn with up to 4 arguments, such as `(f x)` with `f` a parameter, about 1.2x on a loop of such calls ([babashka/sci#1175](https://github.com/babashka/sci/pull/1175))
-- Speed up `/` with a double argument, about 1.7x on a loop of divisions ([babashka/sci#1176](https://github.com/babashka/sci/pull/1176))
-- Speed up calls to a fn with 1 to 3 arguments and no `&` rest argument, such as `(reduce (fn [a b] (+ a b)) 0 xs)`, about 1.4x on that reduce ([babashka/sci#1177](https://github.com/babashka/sci/pull/1177))
-- Speed up map literals with up to 8 keyword keys and computed values, such as `{:id (:id row) :n (inc x)}`, 1.2x to 2.3x on loops that build such maps ([babashka/sci#1178](https://github.com/babashka/sci/pull/1178))
-- Speed up calls to a var with 1 or 2 arguments, such as `(f x)` with `f` a `defn`, 1.04x to 1.09x on loops of such calls ([babashka/sci#1179](https://github.com/babashka/sci/pull/1179))
-- Speed up analysis of `let`, 1.1x to 1.3x on loading a `let` form and about 4% on loading honey.sql ([babashka/sci#1180](https://github.com/babashka/sci/pull/1180))
-- Speed up calls with only locals and constants as arguments, such as `(< i n)`, 1.05x to 1.14x on loops of such calls ([babashka/sci#1181](https://github.com/babashka/sci/pull/1181))
-- [#2316](https://github.com/babashka/babashka/issues/2316): on Windows, `*file*` of a namespace required from a directory is `C:\a\b.clj`, not `/C:/a/b.clj`
-- [#2318](https://github.com/babashka/babashka/issues/2318): send a settings.xml password as written if it does not decrypt, such as an unset `${env.NAME}`
 - Add `bb repl --connect [addr] -e <expr>` to evaluate an expression on an nREPL server and exit
 - Add [babashka/skills](https://github.com/babashka/skills), an agent skill for babashka
+- Speed up the interpreter, up to 2.4x on arithmetic loops, up to 2.3x on building maps and up to 1.4x on fn calls ([babashka/sci#1171](https://github.com/babashka/sci/pull/1171) to [#1181](https://github.com/babashka/sci/pull/1181))
+- Include the index and the array length in the message of an out-of-bounds `aget` ([babashka/sci#1174](https://github.com/babashka/sci/pull/1174))
+- [#2316](https://github.com/babashka/babashka/issues/2316): on Windows, `*file*` of a namespace required from a directory is `C:\a\b.clj`, not `/C:/a/b.clj`
+- [#2318](https://github.com/babashka/babashka/issues/2318): send a settings.xml password as written if it does not decrypt, such as an unset `${env.NAME}`
+- Bump `tools.deps` to `0.33.1655`, `tools.deps.edn` to `0.11.67`, `http-kit` to `2.9.0`, `http-client` to `0.4.27` and `fs` to `0.5.35`
 
 ## 1.13.231 (2026-12-07)
 
