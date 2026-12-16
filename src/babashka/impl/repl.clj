@@ -729,12 +729,19 @@
 
 (defn- remote-eval
   "Evaluates `code` on the server and prints replies as they arrive.
-  Ctrl-C interrupts evaluation on the server."
+  Ctrl-C interrupts evaluation on the server.
+  Returns true if the evaluation threw."
   [client read-input code]
   (let [signal (Signal. "INT")
         handler (reify SignalHandler (handle [_ _] ((:interrupt client))))
-        previous (Signal/handle signal handler)]
-    (try ((:eval client) code (reply-handler client read-input))
+        previous (Signal/handle signal handler)
+        on-reply (reply-handler client read-input)
+        threw (volatile! false)]
+    (try ((:eval client) code (fn [reply]
+                                (when (some #{"eval-error"} (:status reply))
+                                  (vreset! threw true))
+                                (on-reply reply)))
+         @threw
          (finally (Signal/handle signal previous)))))
 
 (defn- connected-opts
@@ -782,6 +789,17 @@
                                :read (fn [request-prompt request-exit]
                                        (source-read remote-parser in input-buffer request-prompt request-exit))))))
       (finally ((:close client))))))
+
+(defn eval-connected!
+  "Evaluates `code` on the nREPL server specified by `target` and prints the
+  replies. Returns the exit code, which is 1 if the evaluation threw and 0 if
+  it did not."
+  [sci-ctx target code]
+  (let [client (connect-client sci-ctx target)
+        in @sci/in
+        read-input #(when (some? (r/peek-char in)) (r/read-line in))]
+    (try (if (remote-eval client read-input code) 1 0)
+         (finally ((:close client))))))
 
 (defn start-repl!
   ([sci-ctx] (start-repl! sci-ctx nil))

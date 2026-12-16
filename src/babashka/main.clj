@@ -220,6 +220,7 @@ REPL:
 
   repl                 Start REPL.
   repl --connect [addr] Connect to an nREPL server. Reads .nrepl-port by default.
+  repl --connect [addr] -e <expr> Evaluate an expression on the nREPL server and exit.
   socket-repl  [addr]  Start a socket REPL. Address defaults to localhost:1666.
   nrepl-server [addr]  Start nREPL server. Address defaults to localhost:1667.
 
@@ -1199,10 +1200,11 @@ Use bb run --help to show this help output.
                 (second
                  (cond doc (print-doc sci-ctx command-line-args)
                        repl (sci/binding [core/command-line-args command-line-args]
-                              [(if-let [target (:repl-connect cli-opts)]
-                                 (repl/start-connected-repl! sci-ctx (nrepl-server/parse-connect target))
-                                 (repl/start-repl! sci-ctx))
-                               0])
+                              (if-let [target (some-> (:repl-connect cli-opts) nrepl-server/parse-connect)]
+                                (if expressions
+                                  [nil (repl/eval-connected! sci-ctx target expression)]
+                                  [(repl/start-connected-repl! sci-ctx target) 0])
+                                [(repl/start-repl! sci-ctx) 0]))
                        nrepl [(start-nrepl! nrepl) 0]
                        uberjar [nil 0]
                        list-tasks [(tasks/list-tasks sci-ctx) 0]

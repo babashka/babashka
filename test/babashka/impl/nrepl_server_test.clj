@@ -509,6 +509,35 @@
           (let [out (connected-repl "127.0.0.1:1674" "(/ 1 0)\n:repl/quit")]
             (is (str/includes? out "ArithmeticException"))))))))
 
+(defn- connected-eval
+  "Evaluates `code` on `target` with `input` as stdin.
+  Returns a map with the output as :out and the exit code as :exit."
+  [target code input]
+  (if tu/jvm?
+    (let [os (java.io.StringWriter.)
+          in (r/indexing-push-back-reader (r/push-back-reader (java.io.StringReader. input)))
+          exit (sci/with-bindings {sci/out os sci/err os sci/in in}
+                 (repl/eval-connected! (common/ctx) (nrepl-server/parse-connect target) code))]
+      {:out (str os) :exit exit})
+    (let [res @(p/process ["./bb" "repl" "--connect" target "-e" code] {:in input :out :string :err :string})]
+      {:out (str (:out res) (:err res)) :exit (:exit res)})))
+
+(deftest ^:skip-windows nrepl-connect-eval-test
+  (with-bb-script 1690
+    "(def server (babashka.nrepl.server/start-server! {:host \"127.0.0.1\" :port 1690 :quiet true}))"
+    (fn []
+      (testing "-e prints output and the value of each form, no banner and no prompt"
+        (is (= ":out\nnil\n3\n" (tu/bb nil "repl" "--connect" "1690" "-e" "(println :out) (+ 1 2)"))))
+      (testing "the next call sees a var from the previous call"
+        (is (= {:out "#'user/y\n" :exit 0} (connected-eval "1690" "(def y 41)" "")))
+        (is (= {:out "42\n" :exit 0} (connected-eval "1690" "(inc y)" ""))))
+      (testing "an exception on the server gives exit code 1"
+        (let [{:keys [out exit]} (connected-eval "1690" "(/ 1 0)" "")]
+          (is (= 1 exit))
+          (is (str/includes? out "ArithmeticException"))))
+      (testing "the server's read-line reads stdin"
+        (is (= {:out "\"hello\"\n" :exit 0} (connected-eval "1690" "(read-line)" "hello\n")))))))
+
 (defn- scripted-line-reader
   "A LineReader answering readLine with `lines` in turn: a string is
   returned, :interrupt throws UserInterruptException, exhausted lines throw

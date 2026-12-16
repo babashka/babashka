@@ -33,6 +33,7 @@ A preview of the next release can be installed from
 - Speed up calls with only locals and constants as arguments, such as `(< i n)`, 1.05x to 1.14x on loops of such calls ([babashka/sci#1181](https://github.com/babashka/sci/pull/1181))
 - [#2316](https://github.com/babashka/babashka/issues/2316): on Windows, `*file*` of a namespace required from a directory is `C:\a\b.clj`, not `/C:/a/b.clj`
 - [#2318](https://github.com/babashka/babashka/issues/2318): send a settings.xml password as written if it does not decrypt, such as an unset `${env.NAME}`
+- Add `bb repl --connect [addr] -e <expr>` to evaluate an expression on an nREPL server and exit
 
 ## 1.13.231 (2026-12-07)
 
