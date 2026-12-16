@@ -125,8 +125,8 @@ True](https://www.braveclojure.com/clojure-for-the-brave-and-true/).
 
 ## Agent skills
 
-Install the [babashka skill](https://github.com/babashka/skills) to tell coding
-agents what babashka includes. In Claude Code:
+Coding agents often give outdated advice about babashka. Install the [babashka
+skill](https://github.com/babashka/skills) to correct this. In Claude Code:
 
 ```text
 /plugin marketplace add babashka/skills
