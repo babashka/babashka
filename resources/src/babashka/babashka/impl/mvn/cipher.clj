@@ -79,20 +79,13 @@
       master)))
 
 (defn decrypt-password
-  "s as tools.deps sees it: the plaintext of a {...} blob, s itself when
-  there is none. server names the settings entry in the error."
+  "Returns the plaintext of the {...} blob in s.
+  Returns s if the blob is absent or does not decrypt.
+  file is the settings-security.xml path, or the default one if absent."
   ([s] (decrypt-password s {}))
-  ([s {:keys [server file]}]
+  ([s {:keys [file]}]
    (if-not (encrypted? s)
      s
-     (let [bare (undecorate s)
-           where (if server (str "password of server " server) "password")]
-       (when (str/starts-with? bare "[")
-         (throw (ex-info (str "Cannot decrypt the " where
-                              ": custom dispatchers ([type=...]) are not supported")
-                         {:server server})))
-       (try
-         (decrypt bare (master-password (or file (security-file))))
-         (catch Exception e
-           (throw (ex-info (str "Cannot decrypt the " where ": " (ex-message e))
-                           {:server server} e))))))))
+     (try
+       (decrypt (undecorate s) (master-password (or file (security-file))))
+       (catch Exception _ s)))))

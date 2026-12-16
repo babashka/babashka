@@ -41,12 +41,12 @@
   if none is active.
   :port is 8080 and :protocol is http if settings.xml names neither.
   :username, :password and :non-proxy-hosts are left out if absent.
-  The password is decrypted.
+  The password is decrypted, or returned as written if it does not decrypt.
   :non-proxy-hosts is returned as written and not applied."
   []
   (when-let [p (first (filter :active (:proxies (settings/read-settings))))]
     (cond-> (into {} (filter val) (select-keys p [:host :port :protocol :username :password :non-proxy-hosts]))
-      (:password p) (update :password cipher/decrypt-password {:server (str "proxy " (:host p))}))))
+      (:password p) (update :password cipher/decrypt-password))))
 
 (defn find-versions
   "Returns the release versions of lib in the repositories of config and the

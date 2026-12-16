@@ -31,6 +31,7 @@ A preview of the next release can be installed from
 - Speed up calls to a var with 1 or 2 arguments, such as `(f x)` with `f` a `defn`, 1.04x to 1.09x on loops of such calls ([babashka/sci#1179](https://github.com/babashka/sci/pull/1179))
 - Speed up analysis of `let`, 1.1x to 1.3x on loading a `let` form and about 4% on loading honey.sql ([babashka/sci#1180](https://github.com/babashka/sci/pull/1180))
 - [#2316](https://github.com/babashka/babashka/issues/2316): on Windows, `*file*` of a namespace required from a directory is `C:\a\b.clj`, not `/C:/a/b.clj`
+- [#2318](https://github.com/babashka/babashka/issues/2318): send a settings.xml password that does not decrypt as written, such as an unset `${env.NAME}`
 
 ## 1.13.231 (2026-12-07)
 
