@@ -40,22 +40,24 @@
         (is (= (:escaped-braces vectors) (cipher/decrypt-password "\\{not-a-blob\\}" {:file file})))
         (is (nil? (cipher/decrypt-password nil {:file file})))))))
 
-(deftest errors-name-the-server-test
+(deftest undecryptable-password-test
   (fs/with-temp-dir [dir {}]
     (let [blob (:blob (first (:cases vectors)))
           missing (str (fs/file dir "nope.xml"))
-          no-master (str (fs/file dir "empty.xml"))]
+          no-master (str (fs/file dir "empty.xml"))
+          wrong-master (str (fs/file dir "wrong.xml"))]
       (spit no-master "<settingsSecurity/>")
-      (is (thrown-with-msg? Exception #"password of server nexus: .*nope.xml does not exist"
-                            (cipher/decrypt-password blob {:server "nexus" :file missing})))
-      (is (thrown-with-msg? Exception #"password of server nexus: .*no master password"
-                            (cipher/decrypt-password blob {:server "nexus" :file no-master})))
-      (is (thrown-with-msg? Exception #"custom dispatchers"
-                            (cipher/decrypt-password "{[type=foo]abc}" {:server "nexus" :file (security-file dir)})))
-      (testing "a blob the master does not fit is an error, not a wrong password"
-        (spit no-master (str "<settingsSecurity><master>{" (subs (:master-blob vectors) 1 20) "}</master></settingsSecurity>"))
-        (is (thrown-with-msg? Exception #"password of server nexus"
-                              (cipher/decrypt-password blob {:server "nexus" :file no-master})))))))
+      (spit wrong-master (str "<settingsSecurity><master>{" (subs (:master-blob vectors) 1 20) "}</master></settingsSecurity>"))
+      (testing "a missing settings-security.xml returns the password as written"
+        (is (= blob (cipher/decrypt-password blob {:file missing})))
+        (is (= "${env.UNSET}" (cipher/decrypt-password "${env.UNSET}" {:file missing}))))
+      (testing "a settings-security.xml without a master returns the password as written"
+        (is (= blob (cipher/decrypt-password blob {:file no-master}))))
+      (testing "a wrong master returns the password as written"
+        (is (= blob (cipher/decrypt-password blob {:file wrong-master}))))
+      (testing "{[type=foo]abc} and {abc} return the password as written"
+        (is (= "{[type=foo]abc}" (cipher/decrypt-password "{[type=foo]abc}" {:file (security-file dir)})))
+        (is (= "{abc}" (cipher/decrypt-password "{abc}" {:file (security-file dir)})))))))
 
 (deftest plexus-vectors-test
   (testing "DefaultPlexusCipherTest"

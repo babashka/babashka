@@ -33,7 +33,7 @@
   [settings url]
   (when-let [p (settings/proxy-for settings url)]
     (cond-> p
-      (:password p) (update :password cipher/decrypt-password {:server (str "proxy " (:host p))}))))
+      (:password p) (update :password cipher/decrypt-password))))
 
 (defn- check-http!
   "Throws for an http: :mvn/repos entry unless CLOJURE_CLI_ALLOW_HTTP_REPO is
@@ -66,7 +66,7 @@
         {:keys [username password private-key passphrase headers]}
         (or from-settings (caller-server caller-servers repo))
         ;; only settings.xml holds encrypted passwords
-        decrypt #(if from-settings (cipher/decrypt-password % {:server (:id repo)}) %)
+        decrypt #(if from-settings (cipher/decrypt-password %) %)
         credentials (cond-> {}
                       username (assoc :username username)
                       password (assoc :password (decrypt password))

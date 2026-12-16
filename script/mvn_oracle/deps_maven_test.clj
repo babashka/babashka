@@ -201,6 +201,14 @@
         (testing "active-proxy returns port 8080 and protocol http if settings.xml names neither"
           (is (= {:host "bare.example.com" :port 8080 :protocol "http"} (mvn/active-proxy))))
 
+        (settings "<proxy><id>env</id><host>env.example.com</host><password>${env.BB_TEST_UNSET_TOKEN}</password></proxy>")
+        (testing "active-proxy returns an unset ${env.BB_TEST_UNSET_TOKEN} password as written"
+          (is (= "${env.BB_TEST_UNSET_TOKEN}" (:password (mvn/active-proxy)))))
+
+        (settings "<proxy><id>blob</id><host>blob.example.com</host><password>{abc}</password></proxy>")
+        (testing "active-proxy returns a {abc} password as written without settings-security.xml"
+          (is (= "{abc}" (:password (mvn/active-proxy)))))
+
         (settings "<proxy><id>off</id><active>false</active><host>off.example.com</host><port>1</port></proxy>")
         (testing "active-proxy returns nil without an active proxy"
           (is (nil? (mvn/active-proxy))))

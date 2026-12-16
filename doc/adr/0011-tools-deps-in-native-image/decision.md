@@ -255,8 +255,9 @@ AES/CBC/PKCS5 ciphertext; key and IV are one SHA-256 digest of password and
 salt, so no PBKDF2. The master comes from settings-security.xml, itself
 encrypted under the fixed password `settings.security`, with one
 `<relocation>` followed. Decryption runs when a repository with a username
-is built, and an error names the server. `[type=...]` custom dispatchers
-are refused. Vectors generated with the JVM libraries sit in
+is built. A password that does not decrypt, including a `[type=...]`
+blob and an unset `${env.NAME}`, is sent as written, as MIMA does
+(#2318). Vectors generated with the JVM libraries sit in
 `script/mvn_oracle/cipher-vectors.edn`; `cipher_test.clj` checks them and
 `auth_test.clj` resolves through an http-kit server behind basic auth.
 

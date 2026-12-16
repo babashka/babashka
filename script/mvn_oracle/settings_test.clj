@@ -207,6 +207,7 @@
   (let [s (settings/parse (str "<settings><servers>"
                                "<server><id>key</id><privateKey>/k</privateKey><passphrase>pp</passphrase></server>"
                                "<server><id>pass</id><password>p</password></server>"
+                               "<server><id>env</id><username>u</username><password>${env.BB_TEST_UNSET_TOKEN}</password></server>"
                                "<server><id>bare</id></server>"
                                "</servers></settings>"))
         credentials #(:credentials (repo/remote-repo s [% {:url "https://example.com/"}]))]
@@ -215,6 +216,8 @@
     (testing "a password without a username gives credentials without :auth"
       (is (= {:password "p"} (credentials "pass")))
       (is (nil? (:auth (repo/remote-repo s ["pass" {:url "https://example.com/"}])))))
+    (testing "an unset ${env.BB_TEST_UNSET_TOKEN} password goes into :auth as written"
+      (is (= ["u" "${env.BB_TEST_UNSET_TOKEN}"] (:auth (repo/remote-repo s ["env" {:url "https://example.com/"}])))))
     (testing "a server with only an id has no credentials"
       (is (nil? (credentials "bare"))))))
 
