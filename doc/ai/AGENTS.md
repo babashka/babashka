@@ -228,6 +228,8 @@ Example: `BABASHKA_FEATURE_JDBC=true script/uberjar`
 
 Set `BABASHKA_LEAN=true` to disable all optional features.
 
+Jsoup is always included. Use it to parse HTML, not a pod.
+
 ## Adding Java Classes
 
 1. Add class entries to `src/babashka/impl/classes.clj`
