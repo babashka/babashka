@@ -48,7 +48,8 @@
 
 (defn- open-tunnel
   "Asks the proxy at the other end of socket for a tunnel to target.
-  Throws ConnectException if the proxy refuses."
+  Throws ConnectException if the proxy answers HTTP 407.
+  Throws IOException for any other refusal."
   [^Socket socket ^InetSocketAddress target {:keys [host port username password]}]
   (let [target-host (.getHostString target)
         address (str (if (str/includes? target-host ":") (str "[" target-host "]") target-host)
@@ -64,7 +65,10 @@
         (nil? status-line)
         (throw (java.io.IOException. (str "invalid response to CONNECT from proxy " host ":" port)))
         (not (re-find #"^\S+ 2\d\d( |$)" status-line))
-        (throw (ConnectException. (str "proxy " host ":" port " refused a tunnel to " address ": " status-line)))))))
+        (let [message (str "proxy " host ":" port " refused a tunnel to " address ": " status-line)]
+          (throw (if (re-find #"^\S+ 407( |$)" status-line)
+                   (ConnectException. message)
+                   (java.io.IOException. message))))))))
 
 (defn- tunnel-socket [{:keys [host port] :as proxy-config}]
   (proxy [Socket] [Proxy/NO_PROXY]
@@ -76,7 +80,7 @@
          (.setSoTimeout ^Socket this timeout)
          (open-tunnel this target proxy-config)
          (.setSoTimeout ^Socket this 0)
-         (catch java.io.IOException e
+         (catch Throwable e
            (.close ^Socket this)
            (throw e)))))))
 

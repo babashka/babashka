@@ -58,13 +58,18 @@
     (.write out bs)
     (.flush out)))
 
-(defn- serve-tunnel [^Socket s requests handler]
+(defn- serve-tunnel [^Socket s requests refusals handler]
   (let [[line headers] (read-head (.getInputStream s))
-        authority (second (str/split line #" "))]
+        authority (second (str/split line #" "))
+        refusal (ffirst (swap-vals! refusals rest))]
     (swap! requests conj {:connect authority :auth (get headers "proxy-authorization")})
-    (if (not= proxy-auth (get headers "proxy-authorization"))
+    (cond
+      refusal
+      (write-response (.getOutputStream s) {:status refusal})
+      (not= proxy-auth (get headers "proxy-authorization"))
       (write-response (.getOutputStream s)
                       {:status 407 :headers {"Proxy-Authenticate" "Basic realm=\"proxy\""}})
+      :else
       (do
         (.write (.getOutputStream s) (.getBytes "HTTP/1.1 200 OK\r\n\r\n"))
         (with-open [^SSLSocket tls (.createSocket (.getSocketFactory @server-context) s nil true)]
@@ -80,16 +85,18 @@
 
 (defn- with-tunnel-proxy
   "Calls f with the port of a proxy that requires proxyuser:tunnelpw and an atom of its requests.
-  handler answers the requests inside the tunnel."
-  [handler f]
+  handler answers the requests inside the tunnel.
+  refusals are the statuses of the first responses to CONNECT."
+  [{:keys [handler refusals]} f]
   (let [ss (ServerSocket. 0 50 (InetAddress/getLoopbackAddress))
-        requests (atom [])]
+        requests (atom [])
+        refusals (atom refusals)]
     (future
       (try
         (while true
           (let [s (.accept ss)]
             (future
-              (try (serve-tunnel s requests handler)
+              (try (serve-tunnel s requests refusals handler)
                    (catch java.io.IOException _)
                    (finally (.close s))))))
         (catch java.net.SocketException _)))
@@ -109,10 +116,10 @@
 
 (deftest tunnel-test
   (with-tunnel-proxy
-    (fn [{:keys [url]}]
-      (if (= "https://repo.invalid/a.pom" url)
-        {:status 200 :body "pom"}
-        {:status 404 :body "missing"}))
+    {:handler (fn [{:keys [url]}]
+                (if (= "https://repo.invalid/a.pom" url)
+                  {:status 200 :body "pom"}
+                  {:status 404 :body "missing"}))}
     (fn [port requests]
       (testing "a JDK client used before the resolver does not prevent a download"
         (is (= 407 (proxied-get port)))
@@ -133,13 +140,13 @@
 
 (deftest tunnel-redirect-test
   (with-tunnel-proxy
-    (fn [{:keys [url]}]
-      (case url
-        "https://repo.invalid/same.pom" {:status 302 :headers {"Location" "/a.pom"}}
-        "https://repo.invalid/other.pom" {:status 302 :headers {"Location" "https://cdn.invalid/a.pom"}}
-        "https://repo.invalid/http.pom" {:status 302 :headers {"Location" "http://repo.invalid/a.pom"}}
-        "https://repo.invalid/loop.pom" {:status 302 :headers {"Location" "/loop.pom"}}
-        {:status 200 :body "pom"}))
+    {:handler (fn [{:keys [url]}]
+                (case url
+                  "https://repo.invalid/same.pom" {:status 302 :headers {"Location" "/a.pom"}}
+                  "https://repo.invalid/other.pom" {:status 302 :headers {"Location" "https://cdn.invalid/a.pom"}}
+                  "https://repo.invalid/http.pom" {:status 302 :headers {"Location" "http://repo.invalid/a.pom"}}
+                  "https://repo.invalid/loop.pom" {:status 302 :headers {"Location" "/loop.pom"}}
+                  {:status 200 :body "pom"}))}
     (fn [port requests]
       (let [fetch (fn [file]
                     (reset! requests [])
@@ -158,9 +165,18 @@
           (is (thrown-with-msg? Exception #"HTTP 302" (fetch "loop.pom")))
           (is (= 5 (count (seen)))))))))
 
+(deftest tunnel-retry-test
+  (doseq [status [502 503]]
+    (testing (str "HTTP " status " to CONNECT opens another tunnel")
+      (with-tunnel-proxy
+        {:refusals [status] :handler (fn [_] {:status 200 :body "pom"})}
+        (fn [port requests]
+          (is (= "pom" (http/fetch "https://repo.invalid/a.pom" (tunnel-opts port))))
+          (is (= 2 (count (filter :connect @requests)))))))))
+
 (deftest tunnel-failure-test
   (with-tunnel-proxy
-    (fn [_] {:status 200 :body "pom"})
+    {:handler (fn [_] {:status 200 :body "pom"})}
     (fn [port requests]
       (testing "a wrong password is sent once"
         (is (thrown-with-msg? Exception #"refused a tunnel to repo.invalid:443: HTTP/1.1 407"
