@@ -428,7 +428,6 @@
           ;; orchard's, the CIDER inspector, see the same script
           mx.cider.orchard.TruncatingStringWriter
           mx.cider.orchard.TruncatingStringWriter$TotalLimitExceeded
-          babashka.impl.ProxyTunnelSocketFactory ;; babashka.impl.mvn.http
           clojure.core.Eduction ;; orchard.print
           java.lang.NoSuchMethodException ;; nrepl.socket
           java.lang.Thread$State ;; nrepl.util.threading

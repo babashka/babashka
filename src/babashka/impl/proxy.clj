@@ -145,6 +145,29 @@
            ((method-or-bust methods 'checkServerTrusted) this x y z)))
         (getAcceptedIssuers [] ((method-or-bust methods 'getAcceptedIssuers) this)))
 
+      ["java.net.Socket" #{}]
+      (let [^java.net.Proxy java-proxy (or (first args) java.net.Proxy/NO_PROXY)]
+        (proxy [java.net.Socket] [java-proxy]
+          (connect
+            ([endpoint]
+             (if-let [m (get methods 'connect)]
+               (m this endpoint)
+               (proxy-super connect endpoint)))
+            ([endpoint timeout]
+             (if-let [m (get methods 'connect)]
+               (m this endpoint timeout)
+               (proxy-super connect endpoint timeout))))))
+
+      ["javax.net.ssl.SSLSocketFactory" #{}]
+      (proxy [javax.net.ssl.SSLSocketFactory] []
+        (getDefaultCipherSuites [] ((method-or-bust methods 'getDefaultCipherSuites) this))
+        (getSupportedCipherSuites [] ((method-or-bust methods 'getSupportedCipherSuites) this))
+        (createSocket
+          ([] ((method-or-bust methods 'createSocket) this))
+          ([host port] ((method-or-bust methods 'createSocket) this host port))
+          ([socket consumed auto-close] ((method-or-bust methods 'createSocket) this socket consumed auto-close))
+          ([a b c d] ((method-or-bust methods 'createSocket) this a b c d))))
+
       ["java.lang.ThreadLocal" #{}]
       (proxy [java.lang.ThreadLocal] []
         (initialValue []
@@ -231,6 +254,10 @@
               {:name "select"}]}
    (class-sym (get-proxy-class javax.net.ssl.HostnameVerifier))
    {:methods [{:name "verify"}]}
+   (class-sym (get-proxy-class java.net.Socket))
+   {:allPublicMethods true}
+   (class-sym (get-proxy-class javax.net.ssl.SSLSocketFactory))
+   {:allPublicMethods true}
    (class-sym (get-proxy-class java.lang.ThreadLocal))
    {:methods [{:name "get"}]}
    (class-sym (get-proxy-class java.lang.Object))

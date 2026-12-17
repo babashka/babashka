@@ -5,11 +5,10 @@
             [babashka.http-client :as http]
             [clojure.java.io :as io]
             [clojure.string :as str])
-  (:import [babashka.impl ProxyTunnelSocketFactory]
-           [java.net Proxy URI URL]
+  (:import [java.net ConnectException InetSocketAddress Proxy Socket URI URL]
            [java.security MessageDigest]
            [java.util Base64]
-           [javax.net.ssl HttpsURLConnection]))
+           [javax.net.ssl HttpsURLConnection SSLContext SSLSocketFactory]))
 
 ;; One write per line, so parallel downloads do not interleave words.
 (defn- printerrln [& xs]
@@ -31,14 +30,79 @@
         (swap! proxy-clients assoc proxy client)
         client)))
 
+(defn- basic-auth-header [user password]
+  (str "Basic " (.encodeToString (Base64/getEncoder) (.getBytes (str user ":" password) "UTF-8"))))
+
+(defn- read-response-head
+  "Reads from in up to and including the first empty line.
+  Returns the status line, or nil if the response ends early or exceeds 64 KB."
+  [^java.io.InputStream in]
+  (let [sb (StringBuilder.)]
+    (loop []
+      (let [c (.read in)]
+        (when-not (or (neg? c) (= 65536 (.length sb)))
+          (.append sb (char c))
+          (if (and (= 10 c) (str/ends-with? sb "\r\n\r\n"))
+            (first (str/split-lines (str sb)))
+            (recur)))))))
+
+(defn- open-tunnel
+  "Asks the proxy at the other end of socket for a tunnel to target.
+  Throws ConnectException if the proxy refuses."
+  [^Socket socket ^InetSocketAddress target {:keys [host port username password]}]
+  (let [target-host (.getHostString target)
+        address (str (if (str/includes? target-host ":") (str "[" target-host "]") target-host)
+                     ":" (.getPort target))
+        out (.getOutputStream socket)]
+    (.write out (.getBytes (str "CONNECT " address " HTTP/1.1\r\n"
+                                "Host: " address "\r\n"
+                                "Proxy-Authorization: " (basic-auth-header username password) "\r\n\r\n")
+                           "ISO-8859-1"))
+    (.flush out)
+    (let [status-line (read-response-head (.getInputStream socket))]
+      (cond
+        (nil? status-line)
+        (throw (java.io.IOException. (str "invalid response to CONNECT from proxy " host ":" port)))
+        (not (re-find #"^\S+ 2\d\d( |$)" status-line))
+        (throw (ConnectException. (str "proxy " host ":" port " refused a tunnel to " address ": " status-line)))))))
+
+(defn- tunnel-socket [{:keys [host port] :as proxy-config}]
+  (proxy [Socket] [Proxy/NO_PROXY]
+    (connect
+      ([target] (.connect ^Socket this target 0))
+      ([target timeout]
+       (proxy-super connect (InetSocketAddress. ^String host (int port)) (int timeout))
+       (try
+         (.setSoTimeout ^Socket this timeout)
+         (open-tunnel this target proxy-config)
+         (.setSoTimeout ^Socket this 0)
+         (catch java.io.IOException e
+           (.close ^Socket this)
+           (throw e)))))))
+
+(defn- tunnel-socket-factory [proxy-config]
+  (let [tls (.getSocketFactory (SSLContext/getDefault))
+        ;; HttpsURLConnection calls these arities after a failed tunnel, to connect without the proxy.
+        direct #(throw (java.io.IOException. "direct connection not allowed"))]
+    (proxy [SSLSocketFactory] []
+      (getDefaultCipherSuites [] (.getDefaultCipherSuites tls))
+      (getSupportedCipherSuites [] (.getSupportedCipherSuites tls))
+      (createSocket
+        ([] (tunnel-socket proxy-config))
+        ([_host _port] (direct))
+        ([a b c d]
+         (if (instance? Socket a)
+           (.createSocket tls ^Socket a ^String b (int c) (boolean d))
+           (direct)))))))
+
 (def ^:private tunnels (atom {}))
 
 (defn- tunnel-for
   "Returns the socket factory for https through proxy, one per proxy for the process, or nil if proxy has no credentials."
-  [{:keys [host port username password] :as proxy}]
+  [{:keys [username password] :as proxy}]
   (when (and username password)
     (or (get @tunnels proxy)
-        (let [tunnel (ProxyTunnelSocketFactory. host port username password)]
+        (let [tunnel (tunnel-socket-factory proxy)]
           (get (swap! tunnels #(merge {proxy tunnel} %)) proxy)))))
 
 ;; The bundled tools.deps; script/vendor_bundled_sources.clj keeps it current.
@@ -165,7 +229,7 @@
       (.setRequestProperty "Accept" "*/*"))
     (when-let [[user pass] basic-auth]
       (.setRequestProperty conn "Authorization"
-                           (str "Basic " (.encodeToString (Base64/getEncoder) (.getBytes (str user ":" pass) "UTF-8")))))
+                           (basic-auth-header user pass)))
     (doseq [[k v] headers]
       (.setRequestProperty conn (name k) (str v)))
     (let [status (.getResponseCode conn)
