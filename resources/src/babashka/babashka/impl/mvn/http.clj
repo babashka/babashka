@@ -72,7 +72,7 @@
         (throw (java.io.IOException. (str "invalid response to CONNECT from proxy " host ":" port)))
         (not (<= 200 status 299))
         (throw (ex-info (str "proxy " host ":" port " refused a tunnel to " address)
-                        {::refusal {:status status :headers (dissoc headers "location")}}))))))
+                        {::refusal {:status status :headers (dissoc headers "location") :proxy (str host ":" port)}}))))))
 
 (defn- tunnel-socket [{:keys [host port] :as proxy-config}]
   (proxy [Socket] [Proxy/NO_PROXY]
@@ -225,7 +225,7 @@
 (defn- tunnel-request
   "Sends a request for an https URL through :tunnel without following redirects.
   Returns a map with :status, :headers and :body.
-  Returns the response of the proxy if it refuses the tunnel."
+  Returns the response of the proxy with its host and port as :proxy if it refuses the tunnel."
   [{:keys [method uri headers basic-auth as timeout tunnel]}]
   (let [^HttpsURLConnection conn (.openConnection (URL. uri) Proxy/NO_PROXY)]
     (doto conn
@@ -351,18 +351,22 @@
            (catch Exception _ nil))
       (-> url (str/replace-first #"^file:(//)?" "") (str/replace #"^/+" "/"))))
 
+(defn- status-error [url {:keys [status proxy]}]
+  (ex-info (str "HTTP " status " for " url (when proxy (str " from proxy " proxy)))
+           {:url url :status status}))
+
 (defn fetch
   "Returns the contents of url as a string, or nil when the file is absent."
   [url opts]
   (if (file-url? url)
     (let [f (file-url->path url)]
       (when (fs/exists? f) (slurp f)))
-    (let [{:keys [status body]} (request! :get url (assoc (request-opts opts) :as :string
+    (let [{:keys [status body] :as response} (request! :get url (assoc (request-opts opts) :as :string
                                                           :repo-id (:repo-id opts) :repo-url (:repo-url opts) :label (:label opts)))]
       (cond
         (= 200 status) body
         (#{404 410} status) nil
-        :else (throw (ex-info (str "HTTP " status " for " url) {:url url :status status}))))))
+        :else (throw (status-error url response))))))
 
 (defn exists?
   "Whether url exists, checked with a HEAD request like Aether's existence
@@ -370,12 +374,12 @@
   [url opts]
   (if (file-url? url)
     (fs/exists? (file-url->path url))
-    (let [{:keys [status]} (request! :head url (assoc (request-opts opts) :as :string
+    (let [{:keys [status] :as response} (request! :head url (assoc (request-opts opts) :as :string
                                                       :repo-id (:repo-id opts) :repo-url (:repo-url opts) :label (:label opts)))]
       (cond
         (= 200 status) true
         (#{404 410} status) false
-        :else (throw (ex-info (str "HTTP " status " for " url) {:url url :status status}))))))
+        :else (throw (status-error url response))))))
 
 (defn- included-checksums
   "Returns the checksums in the response headers of a file as [extension algorithm checksum] vectors, sha1 first.
@@ -405,7 +409,7 @@
         (printerrln "Downloading:" label "from" repo-id)
         (fs/copy f dest {:replace-existing true})
         {}))
-    (let [{:keys [status body headers]} (request! :get url (assoc (request-opts opts) :repo-id repo-id :repo-url repo-url :label label))]
+    (let [{:keys [status body headers] :as response} (request! :get url (assoc (request-opts opts) :repo-id repo-id :repo-url repo-url :label label))]
       ;; Close the response body for every status.
       (try
         (cond
@@ -413,7 +417,7 @@
                              (io/copy body (io/file dest))
                              {:included (included-checksums headers)})
           (#{404 410} status) nil
-          :else (throw (ex-info (str "HTTP " status " for " url) {:url url :status status})))
+          :else (throw (status-error url response)))
         (finally
           (when (instance? java.io.Closeable body)
             (.close ^java.io.Closeable body)))))))
