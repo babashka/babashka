@@ -15,6 +15,7 @@ A preview of the next release can be installed from
 
 ## Unreleased
 
+- Support `proxy` of `java.net.Socket` and `javax.net.ssl.SSLSocketFactory`
 - Fix HTTP 407 from a proxy with a password when `add-deps` runs after an HTTP request
 - Resolving dependencies through a proxy with a password no longer sets the `jdk.http.auth.tunneling.disabledSchemes` system property
 - Send a wrong proxy password once instead of 16 times when downloading a dependency, and include the HTTP 407 in the error
