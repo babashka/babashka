@@ -386,15 +386,17 @@
                          (catch UnsupportedOperationException _ true)))))))
 
 (deftest SSLSocketFactory-proxy-test
-  (testing "each createSocket arity and the cipher suite methods call their override"
+  (testing "each override is called"
     (is (= {:calls [[] ["localhost" 443] [nil nil true] [nil "localhost" 443 true]]
-            :suites [["default"] ["supported"]]}
+            :suites [["default"] ["supported"]]
+            :string "factory"}
            (bb '(let [calls (atom [])
                       result (java.net.Socket.)
                       call (fn [& args] (swap! calls conj (vec args)) result)
                       factory (proxy [javax.net.ssl.SSLSocketFactory] []
                                 (getDefaultCipherSuites [] (into-array String ["default"]))
                                 (getSupportedCipherSuites [] (into-array String ["supported"]))
+                                (toString [] "factory")
                                 (createSocket
                                   ([] (call))
                                   ([a b] (call a b))
@@ -405,8 +407,9 @@
                   (.createSocket factory ^java.net.Socket (identity nil) ^java.io.InputStream (identity nil) true)
                   (.createSocket factory ^java.net.Socket (identity nil) "localhost" 443 true)
                   {:calls @calls
-                   :suites [(vec (.getDefaultCipherSuites factory)) (vec (.getSupportedCipherSuites factory))]})))))
-  (testing "a method without an override throws UnsupportedOperationException"
-    (is (= "Method not implemented: createSocket"
-           (bb '(try (.createSocket (proxy [javax.net.ssl.SSLSocketFactory] []))
+                   :suites [(vec (.getDefaultCipherSuites factory)) (vec (.getSupportedCipherSuites factory))]
+                   :string (str factory)})))))
+  (testing "an abstract method without an override throws UnsupportedOperationException"
+    (is (= "createSocket"
+           (bb '(try (.createSocket (proxy [javax.net.ssl.SSLSocketFactory] []) "localhost" 443)
                      (catch UnsupportedOperationException e (ex-message e))))))))

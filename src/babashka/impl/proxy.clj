@@ -160,14 +160,7 @@
       (socket-proxy args methods)
 
       ["javax.net.ssl.SSLSocketFactory" #{}]
-      (proxy [javax.net.ssl.SSLSocketFactory] []
-        (getDefaultCipherSuites [] ((method-or-bust methods 'getDefaultCipherSuites) this))
-        (getSupportedCipherSuites [] ((method-or-bust methods 'getSupportedCipherSuites) this))
-        (createSocket
-          ([] ((method-or-bust methods 'createSocket) this))
-          ([host port] ((method-or-bust methods 'createSocket) this host port))
-          ([socket consumed auto-close] ((method-or-bust methods 'createSocket) this socket consumed auto-close))
-          ([a b c d] ((method-or-bust methods 'createSocket) this a b c d))))
+      (init-proxy (proxy [javax.net.ssl.SSLSocketFactory] []) (update-keys methods str))
 
       ["java.lang.ThreadLocal" #{}]
       (proxy [java.lang.ThreadLocal] []
