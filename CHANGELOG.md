@@ -19,6 +19,7 @@ A preview of the next release can be installed from
 - Fix HTTP 407 from a proxy with a password when `add-deps` runs after an HTTP request
 - Resolving dependencies through a proxy with a password no longer sets the `jdk.http.auth.tunneling.disabledSchemes` system property
 - Send a wrong proxy password once instead of 16 times when downloading a dependency, and include the HTTP 407 in the error
+- Do not send the proxy password to an `http://` repository that answers HTTP 401
 - Bump `process` to `0.6.27`
 
 ## 1.13.232 (2026-12-16)
