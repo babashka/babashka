@@ -946,6 +946,7 @@
                       ;; the only way to check if something is a channel is to
                       ;; call instance? on this...
                       clojure.core.async.impl.channels.ManyToManyChannel
+                      clojure.core.async.impl.protocols.ReadPort
                       java.lang.AbstractMethodError
                       java.lang.ExceptionInInitializerError
                       java.lang.LinkageError

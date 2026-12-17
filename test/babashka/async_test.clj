@@ -50,3 +50,16 @@
     (async/alts!
      [(async/go
         (async/<! (async/timeout (int 100))))]))))")))))
+
+(deftest read-port-test
+  (is (= [true true :read-port]
+         (edn/read-string (test-utils/bb nil "
+(ns foo
+  (:require [clojure.core.async :as async])
+  (:import (clojure.core.async.impl.protocols ReadPort)))
+(defprotocol Describe (describe [_]))
+(extend-protocol Describe ReadPort (describe [_] :read-port))
+(let [c (async/chan)]
+  [(instance? ReadPort c)
+   (instance? ReadPort (async/thread 1))
+   (describe c)])")))))
