@@ -249,6 +249,9 @@
                (if body (with-open [in body] (slurp in)) "")
                body)})))
 
+(defn- scheme [^URI uri]
+  (some-> (.getScheme uri) str/lower-case))
+
 (defn- redirect
   "Returns the request that follows response, or nil if response is not a redirect or redirects from https to http.
   A request to another origin has no Authorization or Cookie header."
@@ -256,8 +259,8 @@
   (when-let [location (and (#{301 302 303 307 308} status) (get headers "location"))]
     (let [from (URI. uri)
           to (.resolve from (str location))
-          origin (juxt #(.getScheme ^URI %) #(.getRawAuthority ^URI %))]
-      (when (or (= (.getScheme from) (.getScheme to)) (= "https" (.getScheme to)))
+          origin (juxt scheme #(.getRawAuthority ^URI %))]
+      (when (or (= (scheme from) (scheme to)) (= "https" (scheme to)))
         (cond-> (assoc request :uri (str to))
           (not= (origin from) (origin to))
           (-> (dissoc :basic-auth)
@@ -272,7 +275,7 @@
     (http/request request)
     (loop [request request
            redirects 0]
-      (let [response (if (str/starts-with? (:uri request) "https:")
+      (let [response (if (= "https" (scheme (URI. (:uri request))))
                        (tunnel-request request)
                        (http/request (dissoc request :tunnel)))
             next-request (when (< redirects max-redirects) (redirect request response))]

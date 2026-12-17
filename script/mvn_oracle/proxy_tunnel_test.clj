@@ -127,6 +127,8 @@
       (testing "the resolver does not change which credentials a JDK client sends"
         (is (= 407 (proxied-get port)))
         (is (nil? (System/getProperty "jdk.http.auth.tunneling.disabledSchemes"))))
+      (testing "an HTTPS:// repository URL goes through the tunnel"
+        (is (= "pom" (http/fetch "HTTPS://repo.invalid/a.pom" (tunnel-opts port)))))
       (testing "HTTP 404 reports an absent file"
         (is (nil? (http/fetch "https://repo.invalid/b.pom" (tunnel-opts port))))
         (is (false? (http/exists? "https://repo.invalid/b.pom" (tunnel-opts port))))
@@ -143,6 +145,7 @@
     {:handler (fn [{:keys [url]}]
                 (case url
                   "https://repo.invalid/same.pom" {:status 302 :headers {"Location" "/a.pom"}}
+                  "https://repo.invalid/upper.pom" {:status 302 :headers {"Location" "HTTPS://repo.invalid/a.pom"}}
                   "https://repo.invalid/other.pom" {:status 302 :headers {"Location" "https://cdn.invalid/a.pom"}}
                   "https://repo.invalid/http.pom" {:status 302 :headers {"Location" "http://repo.invalid/a.pom"}}
                   "https://repo.invalid/loop.pom" {:status 302 :headers {"Location" "/loop.pom"}}
@@ -156,6 +159,9 @@
         (testing "a redirect to the same host keeps the repository credentials"
           (is (= "pom" (fetch "same.pom")))
           (is (= [["https://repo.invalid/same.pom" "Basic dTpw"] ["https://repo.invalid/a.pom" "Basic dTpw"]] (seen))))
+        (testing "a redirect from https:// to HTTPS:// on the same host keeps the repository credentials"
+          (is (= "pom" (fetch "upper.pom")))
+          (is (= [["https://repo.invalid/upper.pom" "Basic dTpw"] ["https://repo.invalid/a.pom" "Basic dTpw"]] (seen))))
         (testing "a redirect to another host drops the repository credentials"
           (is (= "pom" (fetch "other.pom")))
           (is (= [["https://repo.invalid/other.pom" "Basic dTpw"] ["https://cdn.invalid/a.pom" nil]] (seen))))
