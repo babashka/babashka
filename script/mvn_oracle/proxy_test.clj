@@ -5,6 +5,7 @@
 ;; Run: CLOJURE_CLI_ALLOW_HTTP_REPO=true ./bb -cp resources/src/babashka script/mvn_oracle/proxy_test.clj
 (ns proxy-test
   (:require [babashka.fs :as fs]
+            [babashka.impl.mvn.http :as http]
             [babashka.impl.mvn.settings :as settings]
             [clojure.edn :as edn]
             [clojure.java.io :as io]
@@ -123,10 +124,43 @@
          {:force true :extra-env {"BABASHKA_DEPS_RESOLVER" "bb"}})
         (require 'proxied.lib)
         (is (= 43 @(resolve 'proxied.lib/answer)))
-        (testing "the proxy was challenged once and then saw the decrypted password"
-          (is (some nil? @seen))
-          (is (some #{(expected-auth (:plain case-1))} @seen)))
+        (testing "every request has the decrypted password"
+          (is (= #{(expected-auth (:plain case-1))} (set @seen))))
         (finally (server/server-stop! stop))))))
+
+(defn- fetch-through-http-proxy
+  "Returns the file or the error message, and the Authorization headers of the requests.
+  The proxy requires proxyuser:proxypw and answers an authenticated request with response."
+  [response opts]
+  (let [seen (atom [])
+        stop (server/run-server (fn [{:keys [headers]}]
+                                  (swap! seen conj (get headers "authorization"))
+                                  (if (= (expected-auth "proxypw") (get headers "proxy-authorization"))
+                                    response
+                                    {:status 407 :headers {"Proxy-Authenticate" "Basic realm=\"proxy\""}}))
+                                {:port 0 :legacy-return-value? false})]
+    (try
+      [(try (http/fetch "http://repo.invalid/a.pom"
+                        (assoc opts :proxy {:host "127.0.0.1" :port (server/server-port stop)
+                                            :username user :password "proxypw"}))
+            (catch Exception e (ex-message e)))
+       @seen]
+      (finally (server/server-stop! stop)))))
+
+(deftest http-repository-test
+  (testing "an http repository receives the proxy credentials neither before nor after HTTP 401"
+    (let [[result seen] (fetch-through-http-proxy
+                         {:status 401 :headers {"WWW-Authenticate" "Basic realm=\"repository\""}} {})]
+      (is (= "HTTP 401 for http://repo.invalid/a.pom" result))
+      (is (= [nil] (distinct seen)))))
+  (testing "HTTP 407 from the proxy fails after 1 request"
+    (is (= ["HTTP 407 for http://repo.invalid/a.pom" [nil]]
+           (fetch-through-http-proxy
+            {:status 407 :headers {"Proxy-Authenticate" "Basic realm=\"proxy\""}} {}))))
+  (testing "an http repository receives its own credentials"
+    (let [[result seen] (fetch-through-http-proxy {:status 200 :body "pom"} {:auth ["u" "p"]})]
+      (is (= "pom" result))
+      (is (= ["Basic dTpw"] (distinct seen))))))
 
 (defn- connect-proxy
   "Starts a loopback proxy and returns its server socket.

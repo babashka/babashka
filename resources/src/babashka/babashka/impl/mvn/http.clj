@@ -23,10 +23,8 @@
   With credentials the client does not follow redirects."
   [{:keys [host port username password] :as proxy}]
   (or (get @proxy-clients proxy)
-      (let [credentials? (and username password)
-            client (http/client (cond-> {:proxy {:host host :port port}
-                                         :follow-redirects (if credentials? :never :normal)}
-                                  credentials? (assoc :authenticator {:user username :pass password})))]
+      (let [client (http/client {:proxy {:host host :port port}
+                                 :follow-redirects (if (and username password) :never :normal)})]
         (swap! proxy-clients assoc proxy client)
         client)))
 
@@ -126,7 +124,7 @@
 
 (defn- request-opts
   "Returns request options for a repository's :auth, :proxy and :headers."
-  [{:keys [auth proxy headers]}]
+  [{:keys [auth headers] {:keys [username password] :as proxy} :proxy}]
   (cond-> {:as :stream
            :throw false
            :follow-redirects :normal
@@ -135,7 +133,8 @@
                              {"User-Agent" (user-agent)})
                            headers)}
     auth (assoc :basic-auth auth)
-    proxy (assoc :client (client-for proxy) :tunnel (tunnel-for proxy))))
+    proxy (assoc :client (client-for proxy) :tunnel (tunnel-for proxy))
+    (and username password) (assoc :proxy-authorization (basic-auth-header username password))))
 
 (defn- root-message
   "Returns the message of the innermost cause, or nil."
@@ -278,14 +277,15 @@
 
 (defn- send-once
   "Sends request and follows redirects."
-  [{:keys [tunnel] :as request}]
+  [{:keys [tunnel proxy-authorization] :as request}]
   (if-not tunnel
     (http/request request)
     (loop [request request
            redirects 0]
       (let [response (if (= "https" (scheme (URI. (:uri request))))
                        (tunnel-request request)
-                       (http/request (dissoc request :tunnel)))
+                       (http/request (-> (dissoc request :tunnel :proxy-authorization)
+                                         (assoc-in [:headers "Proxy-Authorization"] proxy-authorization))))
             next-request (when (< redirects max-redirects) (redirect request response))]
         (if next-request
           (do (when (instance? java.io.Closeable (:body response))
