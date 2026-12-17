@@ -5,7 +5,10 @@
             [babashka.http-client :as http]
             [clojure.java.io :as io]
             [clojure.string :as str])
-  (:import [java.security MessageDigest]))
+  (:import [java.net InetSocketAddress Proxy Socket URI URL]
+           [java.security MessageDigest]
+           [java.util Base64]
+           [javax.net.ssl HttpsURLConnection SSLContext SSLSocketFactory]))
 
 ;; One write per line, so parallel downloads do not interleave words.
 (defn- printerrln [& xs]
@@ -16,20 +19,99 @@
 (def ^:private proxy-clients (atom {}))
 
 (defn- client-for
-  "An http client that goes through proxy, one per proxy for the process.
-  Credentials go through an Authenticator, and the JDK's ban on Basic
-  authentication for CONNECT tunnels is lifted for them, as Maven's own
-  transport allows it."
+  "Returns an http client that goes through proxy, one per proxy for the process.
+  With credentials the client does not follow redirects."
   [{:keys [host port username password] :as proxy}]
   (or (get @proxy-clients proxy)
       (let [credentials? (and username password)
-            _ (when credentials?
-                (System/setProperty "jdk.http.auth.tunneling.disabledSchemes" ""))
             client (http/client (cond-> {:proxy {:host host :port port}
-                                         :follow-redirects :normal}
+                                         :follow-redirects (if credentials? :never :normal)}
                                   credentials? (assoc :authenticator {:user username :pass password})))]
         (swap! proxy-clients assoc proxy client)
         client)))
+
+(defn- basic-auth-header [user password]
+  (str "Basic " (.encodeToString (Base64/getEncoder) (.getBytes (str user ":" password) "UTF-8"))))
+
+(defn- read-response-head
+  "Reads from in up to and including the first empty line.
+  Returns a map with :status and :headers, or nil if the response is invalid or exceeds 64 KB."
+  [^java.io.InputStream in]
+  (let [sb (StringBuilder.)]
+    (loop []
+      (let [c (.read in)]
+        (when-not (or (neg? c) (= 65536 (.length sb)))
+          (.append sb (char c))
+          (if (and (= 10 c) (str/ends-with? sb "\r\n\r\n"))
+            (let [[status-line & lines] (str/split-lines (str sb))]
+              (when-let [[_ status] (re-find #"^HTTP/\S+ (\d{3})( |$)" status-line)]
+                {:status (parse-long status)
+                 :headers (into {}
+                                (map (fn [line]
+                                       (let [[k v] (str/split line #":" 2)]
+                                         [(str/lower-case k) (str/trim (str v))])))
+                                lines)}))
+            (recur)))))))
+
+(defn- open-tunnel
+  "Asks the proxy at the other end of socket for a tunnel to target.
+  Throws ExceptionInfo with the response as ::refusal if the proxy refuses."
+  [^Socket socket ^InetSocketAddress target {:keys [host port username password]}]
+  (let [target-host (.getHostString target)
+        address (str (if (str/includes? target-host ":") (str "[" target-host "]") target-host)
+                     ":" (.getPort target))
+        out (.getOutputStream socket)]
+    (.write out (.getBytes (str "CONNECT " address " HTTP/1.1\r\n"
+                                "Host: " address "\r\n"
+                                "Proxy-Authorization: " (basic-auth-header username password) "\r\n\r\n")
+                           "ISO-8859-1"))
+    (.flush out)
+    (let [{:keys [status headers]} (read-response-head (.getInputStream socket))]
+      (cond
+        (nil? status)
+        (throw (java.io.IOException. (str "invalid response to CONNECT from proxy " host ":" port)))
+        (not (<= 200 status 299))
+        (throw (ex-info (str "proxy " host ":" port " refused a tunnel to " address)
+                        {::refusal {:status status :headers (dissoc headers "location") :proxy (str host ":" port)}}))))))
+
+(defn- tunnel-socket [{:keys [host port] :as proxy-config}]
+  (proxy [Socket] [Proxy/NO_PROXY]
+    (connect
+      ([target] (.connect ^Socket this target 0))
+      ([target timeout]
+       (proxy-super connect (InetSocketAddress. ^String host (int port)) (int timeout))
+       (try
+         (.setSoTimeout ^Socket this timeout)
+         (open-tunnel this target proxy-config)
+         (.setSoTimeout ^Socket this 0)
+         (catch Throwable e
+           (.close ^Socket this)
+           (throw e)))))))
+
+(defn- tunnel-socket-factory [proxy-config]
+  (let [tls (.getSocketFactory (SSLContext/getDefault))
+        ;; HttpsURLConnection calls these arities after a failed tunnel, to connect without the proxy.
+        direct #(throw (java.io.IOException. "direct connection not allowed"))]
+    (proxy [SSLSocketFactory] []
+      (getDefaultCipherSuites [] (.getDefaultCipherSuites tls))
+      (getSupportedCipherSuites [] (.getSupportedCipherSuites tls))
+      (createSocket
+        ([] (tunnel-socket proxy-config))
+        ([_host _port] (direct))
+        ([a b c d]
+         (if (instance? Socket a)
+           (.createSocket tls ^Socket a ^String b (int c) (boolean d))
+           (direct)))))))
+
+(def ^:private tunnels (atom {}))
+
+(defn- tunnel-for
+  "Returns the socket factory for https through proxy, one per proxy for the process, or nil if proxy has no credentials."
+  [{:keys [username password] :as proxy}]
+  (when (and username password)
+    (or (get @tunnels proxy)
+        (let [tunnel (tunnel-socket-factory proxy)]
+          (get (swap! tunnels #(merge {proxy tunnel} %)) proxy)))))
 
 ;; The bundled tools.deps; script/vendor_bundled_sources.clj keeps it current.
 (def ^:private tools-deps-version "0.33.1655")
@@ -53,7 +135,7 @@
                              {"User-Agent" (user-agent)})
                            headers)}
     auth (assoc :basic-auth auth)
-    proxy (assoc :client (client-for proxy))))
+    proxy (assoc :client (client-for proxy) :tunnel (tunnel-for proxy))))
 
 (defn- root-message
   "Returns the message of the innermost cause, or nil."
@@ -140,12 +222,83 @@
   (and (instance? java.io.IOException e)
        (not-any? #(contains? final-failures (.getName ^Class %)) (cons (class e) (supers (class e))))))
 
+(defn- tunnel-request
+  "Sends a request for an https URL through :tunnel without following redirects.
+  Returns a map with :status, :headers and :body.
+  Returns the response of the proxy with its host and port as :proxy if it refuses the tunnel."
+  [{:keys [method uri headers basic-auth as timeout tunnel]}]
+  (let [^HttpsURLConnection conn (.openConnection (URL. uri) Proxy/NO_PROXY)]
+    (doto conn
+      (.setSSLSocketFactory tunnel)
+      (.setInstanceFollowRedirects false)
+      (.setUseCaches false)
+      (.setConnectTimeout timeout)
+      (.setReadTimeout timeout)
+      (.setRequestMethod (str/upper-case (name method)))
+      (.setRequestProperty "Accept" "*/*"))
+    (when-let [[user pass] basic-auth]
+      (.setRequestProperty conn "Authorization"
+                           (basic-auth-header user pass)))
+    (doseq [[k v] headers]
+      (.setRequestProperty conn (name k) (str v)))
+    (try
+      (let [status (.getResponseCode conn)
+            body (if (< status 400) (.getInputStream conn) (.getErrorStream conn))]
+        {:status status
+         :headers (into {}
+                        (keep (fn [[k vs]]
+                                (when k
+                                  [(str/lower-case k) (if (= 1 (count vs)) (first vs) (vec vs))])))
+                        (.getHeaderFields conn))
+         :body (if (= :string as)
+                 (if body (with-open [in body] (slurp in)) "")
+                 body)})
+      (catch Exception e
+        (or (some (comp ::refusal ex-data) (take-while some? (iterate ex-cause e)))
+            (throw e))))))
+
+(defn- scheme [^URI uri]
+  (some-> (.getScheme uri) str/lower-case))
+
+(defn- redirect
+  "Returns the request that follows response, or nil if response is not a redirect or redirects from https to http.
+  A request to another origin has no Authorization or Cookie header."
+  [{:keys [uri] :as request} {:keys [status headers]}]
+  (when-let [location (and (#{301 302 303 307 308} status) (get headers "location"))]
+    (let [from (URI. uri)
+          to (.resolve from (str location))
+          origin (juxt scheme #(.getRawAuthority ^URI %))]
+      (when (or (= (scheme from) (scheme to)) (= "https" (scheme to)))
+        (cond-> (assoc request :uri (str to))
+          (not= (origin from) (origin to))
+          (-> (dissoc :basic-auth)
+              (update :headers #(into {} (remove (fn [[k _]] (#{"authorization" "cookie"} (str/lower-case (name k))))) %))))))))
+
+(def ^:private max-redirects 4)
+
+(defn- send-once
+  "Sends request and follows redirects."
+  [{:keys [tunnel] :as request}]
+  (if-not tunnel
+    (http/request request)
+    (loop [request request
+           redirects 0]
+      (let [response (if (= "https" (scheme (URI. (:uri request))))
+                       (tunnel-request request)
+                       (http/request (dissoc request :tunnel)))
+            next-request (when (< redirects max-redirects) (redirect request response))]
+        (if next-request
+          (do (when (instance? java.io.Closeable (:body response))
+                (.close ^java.io.Closeable (:body response)))
+              (recur next-request (inc redirects)))
+          response)))))
+
 ;; The JDK client retries once by itself if a connection closes before any response byte.
 (defn- send-request
   "Sends request, and sends it again after an I/O failure up to cnt times."
   [request cnt]
   (loop [n 1]
-    (let [result (try (http/request request)
+    (let [result (try (send-once request)
                       (catch Exception e
                         (if (and (<= n cnt) (retriable? e))
                           ::failed
@@ -198,18 +351,22 @@
            (catch Exception _ nil))
       (-> url (str/replace-first #"^file:(//)?" "") (str/replace #"^/+" "/"))))
 
+(defn- status-error [url {:keys [status proxy]}]
+  (ex-info (str "HTTP " status " for " url (when proxy (str " from proxy " proxy)))
+           {:url url :status status}))
+
 (defn fetch
   "Returns the contents of url as a string, or nil when the file is absent."
   [url opts]
   (if (file-url? url)
     (let [f (file-url->path url)]
       (when (fs/exists? f) (slurp f)))
-    (let [{:keys [status body]} (request! :get url (assoc (request-opts opts) :as :string
+    (let [{:keys [status body] :as response} (request! :get url (assoc (request-opts opts) :as :string
                                                           :repo-id (:repo-id opts) :repo-url (:repo-url opts) :label (:label opts)))]
       (cond
         (= 200 status) body
         (#{404 410} status) nil
-        :else (throw (ex-info (str "HTTP " status " for " url) {:url url :status status}))))))
+        :else (throw (status-error url response))))))
 
 (defn exists?
   "Whether url exists, checked with a HEAD request like Aether's existence
@@ -217,12 +374,12 @@
   [url opts]
   (if (file-url? url)
     (fs/exists? (file-url->path url))
-    (let [{:keys [status]} (request! :head url (assoc (request-opts opts) :as :string
+    (let [{:keys [status] :as response} (request! :head url (assoc (request-opts opts) :as :string
                                                       :repo-id (:repo-id opts) :repo-url (:repo-url opts) :label (:label opts)))]
       (cond
         (= 200 status) true
         (#{404 410} status) false
-        :else (throw (ex-info (str "HTTP " status " for " url) {:url url :status status}))))))
+        :else (throw (status-error url response))))))
 
 (defn- included-checksums
   "Returns the checksums in the response headers of a file as [extension algorithm checksum] vectors, sha1 first.
@@ -252,7 +409,7 @@
         (printerrln "Downloading:" label "from" repo-id)
         (fs/copy f dest {:replace-existing true})
         {}))
-    (let [{:keys [status body headers]} (request! :get url (assoc (request-opts opts) :repo-id repo-id :repo-url repo-url :label label))]
+    (let [{:keys [status body headers] :as response} (request! :get url (assoc (request-opts opts) :repo-id repo-id :repo-url repo-url :label label))]
       ;; Close the response body for every status.
       (try
         (cond
@@ -260,7 +417,7 @@
                              (io/copy body (io/file dest))
                              {:included (included-checksums headers)})
           (#{404 410} status) nil
-          :else (throw (ex-info (str "HTTP " status " for " url) {:url url :status status})))
+          :else (throw (status-error url response)))
         (finally
           (when (instance? java.io.Closeable body)
             (.close ^java.io.Closeable body)))))))

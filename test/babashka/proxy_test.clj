@@ -314,3 +314,102 @@
                              (close []))]
                      (.append w \z)
                      (str sb)))))))))
+
+(deftest Socket-proxy-test
+  (testing "connect passes another address to proxy-super"
+    (is (= {:targets ["a.invalid" "b.invalid"] :received ["hi" "hi"]}
+           (bb '(with-open [server (java.net.ServerSocket. 0 5 (java.net.InetAddress/getLoopbackAddress))]
+                  (let [targets (atom [])
+                        send-to (fn [host f]
+                                  (with-open [socket (proxy [java.net.Socket] []
+                                                       (connect
+                                                         ([target] (.connect this target 0))
+                                                         ([target timeout]
+                                                          (swap! targets conj (.getHostString target))
+                                                          (proxy-super connect (.getLocalSocketAddress server) timeout))))]
+                                    (f socket (java.net.InetSocketAddress/createUnresolved host 443))
+                                    (with-open [accepted (.accept server)]
+                                      (.write (.getOutputStream socket) (.getBytes "hi"))
+                                      (.shutdownOutput socket)
+                                      (slurp (.getInputStream accepted)))))
+                        received [(send-to "a.invalid" (fn [socket target] (.connect socket target)))
+                                  (send-to "b.invalid" (fn [socket target] (.connect socket target 1000)))]]
+                    {:targets @targets :received received}))))))
+  (testing "each override is called"
+    (is (= '[bind shutdownInput shutdownOutput [setSoTimeout 5] close [true true true] 42 "in" "out" "socket"]
+           (bb '(let [calls (atom [])
+                      in (java.io.ByteArrayInputStream. (.getBytes "in"))
+                      out (java.io.ByteArrayOutputStream.)
+                      socket (proxy [java.net.Socket] []
+                               (bind [_] (swap! calls conj 'bind) nil)
+                               (shutdownInput [] (swap! calls conj 'shutdownInput) nil)
+                               (shutdownOutput [] (swap! calls conj 'shutdownOutput) nil)
+                               (setSoTimeout [timeout] (swap! calls conj ['setSoTimeout timeout]) nil)
+                               (close [] (swap! calls conj 'close) nil)
+                               (isBound [] true)
+                               (getPort [] 42)
+                               (isConnected [] true)
+                               (isClosed [] true)
+                               (getInputStream [] in)
+                               (getOutputStream [] out)
+                               (toString [] "socket"))]
+                  (.bind socket nil)
+                  (.shutdownInput socket)
+                  (.shutdownOutput socket)
+                  (.setSoTimeout socket 5)
+                  (.close socket)
+                  (.write (.getOutputStream socket) (.getBytes "out"))
+                  (conj @calls
+                        [(.isConnected socket) (.isClosed socket) (.isBound socket)]
+                        (.getPort socket)
+                        (slurp (.getInputStream socket))
+                        (str out)
+                        (str socket)))))))
+  (testing "methods without an override keep the behavior of Socket"
+    (is (= {:before [false false] :bound true :received "hi" :after [true true] :string "Socket[unconnected]"}
+           (bb '(with-open [server (java.net.ServerSocket. 0 5 (java.net.InetAddress/getLoopbackAddress))]
+                  (let [socket (proxy [java.net.Socket] [java.net.Proxy/NO_PROXY])
+                        string (str socket)
+                        before [(.isConnected socket) (.isClosed socket)]]
+                    (.bind socket (java.net.InetSocketAddress. (java.net.InetAddress/getLoopbackAddress) 0))
+                    (let [bound (.isBound socket)]
+                      (.connect socket (.getLocalSocketAddress server) 1000)
+                      (with-open [accepted (.accept server)]
+                        (.write (.getOutputStream accepted) (.getBytes "hi"))
+                        (.shutdownOutput accepted)
+                        (let [received (slurp (.getInputStream socket))]
+                          (.close socket)
+                          {:before before :bound bound :received received :string string
+                           :after [(.isConnected socket) (.isClosed socket)]})))))))))
+  (testing "a host and port as constructor arguments throw UnsupportedOperationException"
+    (is (true? (bb '(try (proxy [java.net.Socket] ["localhost" 1]) false
+                         (catch UnsupportedOperationException _ true)))))))
+
+(deftest SSLSocketFactory-proxy-test
+  (testing "each override is called"
+    (is (= {:calls [[] ["localhost" 443] [nil nil true] [nil "localhost" 443 true]]
+            :suites [["default"] ["supported"]]
+            :string "factory"}
+           (bb '(let [calls (atom [])
+                      result (java.net.Socket.)
+                      call (fn [& args] (swap! calls conj (vec args)) result)
+                      factory (proxy [javax.net.ssl.SSLSocketFactory] []
+                                (getDefaultCipherSuites [] (into-array String ["default"]))
+                                (getSupportedCipherSuites [] (into-array String ["supported"]))
+                                (toString [] "factory")
+                                (createSocket
+                                  ([] (call))
+                                  ([a b] (call a b))
+                                  ([a b c] (call a b c))
+                                  ([a b c d] (call a b c d))))]
+                  (.createSocket factory)
+                  (.createSocket factory "localhost" 443)
+                  (.createSocket factory ^java.net.Socket (identity nil) ^java.io.InputStream (identity nil) true)
+                  (.createSocket factory ^java.net.Socket (identity nil) "localhost" 443 true)
+                  {:calls @calls
+                   :suites [(vec (.getDefaultCipherSuites factory)) (vec (.getSupportedCipherSuites factory))]
+                   :string (str factory)})))))
+  (testing "an abstract method without an override throws UnsupportedOperationException"
+    (is (= "createSocket"
+           (bb '(try (.createSocket (proxy [javax.net.ssl.SSLSocketFactory] []) "localhost" 443)
+                     (catch UnsupportedOperationException e (ex-message e))))))))

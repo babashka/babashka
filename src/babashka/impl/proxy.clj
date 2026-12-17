@@ -1,6 +1,7 @@
 (ns babashka.impl.proxy
   {:no-doc true}
-  (:require [sci.impl.types]))
+  (:require [sci.impl.types])
+  (:import [java.net Proxy Socket]))
 
 (set! *warn-on-reflection* false)
 
@@ -10,6 +11,16 @@
 
 (defn class-name [^Class clazz]
   (.getName clazz))
+
+(defn- socket-proxy [args methods]
+  (init-proxy
+   (if (empty? args)
+     (proxy [Socket] [])
+     (let [[^Proxy java-proxy & more] args]
+       (when (or more (not (instance? Proxy java-proxy)))
+         (throw (UnsupportedOperationException. "proxy of java.net.Socket supports no arguments or a java.net.Proxy")))
+       (proxy [Socket] [java-proxy])))
+   (update-keys methods str)))
 
 (defn proxy-fn [{:keys [class interfaces protocols methods args]}]
   (let [interface-names (set (map class-name interfaces))]
@@ -145,6 +156,12 @@
            ((method-or-bust methods 'checkServerTrusted) this x y z)))
         (getAcceptedIssuers [] ((method-or-bust methods 'getAcceptedIssuers) this)))
 
+      ["java.net.Socket" #{}]
+      (socket-proxy args methods)
+
+      ["javax.net.ssl.SSLSocketFactory" #{}]
+      (init-proxy (proxy [javax.net.ssl.SSLSocketFactory] []) (update-keys methods str))
+
       ["java.lang.ThreadLocal" #{}]
       (proxy [java.lang.ThreadLocal] []
         (initialValue []
@@ -231,6 +248,10 @@
               {:name "select"}]}
    (class-sym (get-proxy-class javax.net.ssl.HostnameVerifier))
    {:methods [{:name "verify"}]}
+   (class-sym (get-proxy-class java.net.Socket))
+   {:allPublicMethods true}
+   (class-sym (get-proxy-class javax.net.ssl.SSLSocketFactory))
+   {:allPublicMethods true}
    (class-sym (get-proxy-class java.lang.ThreadLocal))
    {:methods [{:name "get"}]}
    (class-sym (get-proxy-class java.lang.Object))
