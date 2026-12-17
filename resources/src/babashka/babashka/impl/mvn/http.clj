@@ -5,7 +5,11 @@
             [babashka.http-client :as http]
             [clojure.java.io :as io]
             [clojure.string :as str])
-  (:import [java.security MessageDigest]))
+  (:import [babashka.impl ProxyTunnelSocketFactory]
+           [java.net Proxy URI URL]
+           [java.security MessageDigest]
+           [java.util Base64]
+           [javax.net.ssl HttpsURLConnection]))
 
 ;; One write per line, so parallel downloads do not interleave words.
 (defn- printerrln [& xs]
@@ -16,20 +20,26 @@
 (def ^:private proxy-clients (atom {}))
 
 (defn- client-for
-  "An http client that goes through proxy, one per proxy for the process.
-  Credentials go through an Authenticator, and the JDK's ban on Basic
-  authentication for CONNECT tunnels is lifted for them, as Maven's own
-  transport allows it."
+  "Returns an http client that goes through proxy, one per proxy for the process.
+  With credentials the client does not follow redirects."
   [{:keys [host port username password] :as proxy}]
   (or (get @proxy-clients proxy)
       (let [credentials? (and username password)
-            _ (when credentials?
-                (System/setProperty "jdk.http.auth.tunneling.disabledSchemes" ""))
             client (http/client (cond-> {:proxy {:host host :port port}
-                                         :follow-redirects :normal}
+                                         :follow-redirects (if credentials? :never :normal)}
                                   credentials? (assoc :authenticator {:user username :pass password})))]
         (swap! proxy-clients assoc proxy client)
         client)))
+
+(def ^:private tunnels (atom {}))
+
+(defn- tunnel-for
+  "Returns the socket factory for https through proxy, one per proxy for the process, or nil if proxy has no credentials."
+  [{:keys [host port username password] :as proxy}]
+  (when (and username password)
+    (or (get @tunnels proxy)
+        (let [tunnel (ProxyTunnelSocketFactory. host port username password)]
+          (get (swap! tunnels #(merge {proxy tunnel} %)) proxy)))))
 
 ;; The bundled tools.deps; script/vendor_bundled_sources.clj keeps it current.
 (def ^:private tools-deps-version "0.33.1655")
@@ -53,7 +63,7 @@
                              {"User-Agent" (user-agent)})
                            headers)}
     auth (assoc :basic-auth auth)
-    proxy (assoc :client (client-for proxy))))
+    proxy (assoc :client (client-for proxy) :tunnel (tunnel-for proxy))))
 
 (defn- root-message
   "Returns the message of the innermost cause, or nil."
@@ -140,12 +150,75 @@
   (and (instance? java.io.IOException e)
        (not-any? #(contains? final-failures (.getName ^Class %)) (cons (class e) (supers (class e))))))
 
+(defn- tunnel-request
+  "Sends a request for an https URL through :tunnel without following redirects.
+  Returns a map with :status, :headers and :body."
+  [{:keys [method uri headers basic-auth as timeout tunnel]}]
+  (let [^HttpsURLConnection conn (.openConnection (URL. uri) Proxy/NO_PROXY)]
+    (doto conn
+      (.setSSLSocketFactory tunnel)
+      (.setInstanceFollowRedirects false)
+      (.setUseCaches false)
+      (.setConnectTimeout timeout)
+      (.setReadTimeout timeout)
+      (.setRequestMethod (str/upper-case (name method)))
+      (.setRequestProperty "Accept" "*/*"))
+    (when-let [[user pass] basic-auth]
+      (.setRequestProperty conn "Authorization"
+                           (str "Basic " (.encodeToString (Base64/getEncoder) (.getBytes (str user ":" pass) "UTF-8")))))
+    (doseq [[k v] headers]
+      (.setRequestProperty conn (name k) (str v)))
+    (let [status (.getResponseCode conn)
+          body (if (< status 400) (.getInputStream conn) (.getErrorStream conn))]
+      {:status status
+       :headers (into {}
+                      (keep (fn [[k vs]]
+                              (when k
+                                [(str/lower-case k) (if (= 1 (count vs)) (first vs) (vec vs))])))
+                      (.getHeaderFields conn))
+       :body (if (= :string as)
+               (if body (with-open [in body] (slurp in)) "")
+               body)})))
+
+(defn- redirect
+  "Returns the request that follows response, or nil if response is not a redirect or redirects from https to http.
+  A request to another origin has no Authorization or Cookie header."
+  [{:keys [uri] :as request} {:keys [status headers]}]
+  (when-let [location (and (#{301 302 303 307 308} status) (get headers "location"))]
+    (let [from (URI. uri)
+          to (.resolve from (str location))
+          origin (juxt #(.getScheme ^URI %) #(.getRawAuthority ^URI %))]
+      (when (or (= (.getScheme from) (.getScheme to)) (= "https" (.getScheme to)))
+        (cond-> (assoc request :uri (str to))
+          (not= (origin from) (origin to))
+          (-> (dissoc :basic-auth)
+              (update :headers #(into {} (remove (fn [[k _]] (#{"authorization" "cookie"} (str/lower-case (name k))))) %))))))))
+
+(def ^:private max-redirects 4)
+
+(defn- send-once
+  "Sends request and follows redirects."
+  [{:keys [tunnel] :as request}]
+  (if-not tunnel
+    (http/request request)
+    (loop [request request
+           redirects 0]
+      (let [response (if (str/starts-with? (:uri request) "https:")
+                       (tunnel-request request)
+                       (http/request (dissoc request :tunnel)))
+            next-request (when (< redirects max-redirects) (redirect request response))]
+        (if next-request
+          (do (when (instance? java.io.Closeable (:body response))
+                (.close ^java.io.Closeable (:body response)))
+              (recur next-request (inc redirects)))
+          response)))))
+
 ;; The JDK client retries once by itself if a connection closes before any response byte.
 (defn- send-request
   "Sends request, and sends it again after an I/O failure up to cnt times."
   [request cnt]
   (loop [n 1]
-    (let [result (try (http/request request)
+    (let [result (try (send-once request)
                       (catch Exception e
                         (if (and (<= n cnt) (retriable? e))
                           ::failed

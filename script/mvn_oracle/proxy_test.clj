@@ -171,9 +171,8 @@
                                    "tunneled" {:url "https://repo.invalid/"}}
                        :mvn/local-repo (str (fs/file dir "local-repo"))}
                       {:force true :extra-env {"BABASHKA_DEPS_RESOLVER" "bb"}})))
-        (testing "a 407 to CONNECT gets a retry with Basic credentials"
-          (is (= ["CONNECT" nil] (first @seen)))
-          (is (some #{["CONNECT" (expected-auth "tunnelpw")]} @seen)))
+        (testing "CONNECT has Basic credentials"
+          (is (= #{["CONNECT" (expected-auth "tunnelpw")]} (set @seen))))
         (finally (.close ss))))))
 
 (defn- non-proxy-host? [host non-proxy-hosts]
