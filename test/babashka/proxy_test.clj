@@ -335,8 +335,8 @@
                         received [(send-to "a.invalid" (fn [socket target] (.connect socket target)))
                                   (send-to "b.invalid" (fn [socket target] (.connect socket target 1000)))]]
                     {:targets @targets :received received}))))))
-  (testing "each supported method calls its override"
-    (is (= '[bind shutdownInput shutdownOutput close [true true] "in" "out" "socket"]
+  (testing "each override is called"
+    (is (= '[bind shutdownInput shutdownOutput [setSoTimeout 5] close [true true true] 42 "in" "out" "socket"]
            (bb '(let [calls (atom [])
                       in (java.io.ByteArrayInputStream. (.getBytes "in"))
                       out (java.io.ByteArrayOutputStream.)
@@ -344,7 +344,10 @@
                                (bind [_] (swap! calls conj 'bind) nil)
                                (shutdownInput [] (swap! calls conj 'shutdownInput) nil)
                                (shutdownOutput [] (swap! calls conj 'shutdownOutput) nil)
+                               (setSoTimeout [timeout] (swap! calls conj ['setSoTimeout timeout]) nil)
                                (close [] (swap! calls conj 'close) nil)
+                               (isBound [] true)
+                               (getPort [] 42)
                                (isConnected [] true)
                                (isClosed [] true)
                                (getInputStream [] in)
@@ -353,10 +356,12 @@
                   (.bind socket nil)
                   (.shutdownInput socket)
                   (.shutdownOutput socket)
+                  (.setSoTimeout socket 5)
                   (.close socket)
                   (.write (.getOutputStream socket) (.getBytes "out"))
                   (conj @calls
-                        [(.isConnected socket) (.isClosed socket)]
+                        [(.isConnected socket) (.isClosed socket) (.isBound socket)]
+                        (.getPort socket)
                         (slurp (.getInputStream socket))
                         (str out)
                         (str socket)))))))

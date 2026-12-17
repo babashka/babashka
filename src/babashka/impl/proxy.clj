@@ -1,7 +1,7 @@
 (ns babashka.impl.proxy
   {:no-doc true}
   (:require [sci.impl.types])
-  (:import [java.net Proxy Socket SocketAddress]))
+  (:import [java.net Proxy Socket]))
 
 (set! *warn-on-reflection* false)
 
@@ -20,51 +20,7 @@
        (when (or more (not (instance? Proxy java-proxy)))
          (throw (UnsupportedOperationException. "proxy of java.net.Socket supports no arguments or a java.net.Proxy")))
        (proxy [Socket] [java-proxy])))
-   {"connect" (fn
-                ([^Socket this ^SocketAddress endpoint]
-                 (if-let [m (get methods 'connect)]
-                   (m this endpoint)
-                   (proxy-super connect endpoint)))
-                ([^Socket this ^SocketAddress endpoint timeout]
-                 (if-let [m (get methods 'connect)]
-                   (m this endpoint timeout)
-                   (proxy-super connect endpoint (int timeout)))))
-    "bind" (fn [^Socket this ^SocketAddress address]
-             (if-let [m (get methods 'bind)]
-               (m this address)
-               (proxy-super bind address)))
-    "close" (fn [^Socket this]
-              (if-let [m (get methods 'close)]
-                (m this)
-                (proxy-super close)))
-    "getInputStream" (fn [^Socket this]
-                       (if-let [m (get methods 'getInputStream)]
-                         (m this)
-                         (proxy-super getInputStream)))
-    "getOutputStream" (fn [^Socket this]
-                        (if-let [m (get methods 'getOutputStream)]
-                          (m this)
-                          (proxy-super getOutputStream)))
-    "shutdownInput" (fn [^Socket this]
-                      (if-let [m (get methods 'shutdownInput)]
-                        (m this)
-                        (proxy-super shutdownInput)))
-    "shutdownOutput" (fn [^Socket this]
-                       (if-let [m (get methods 'shutdownOutput)]
-                         (m this)
-                         (proxy-super shutdownOutput)))
-    "isConnected" (fn [^Socket this]
-                    (if-let [m (get methods 'isConnected)]
-                      (m this)
-                      (proxy-super isConnected)))
-    "isClosed" (fn [^Socket this]
-                 (if-let [m (get methods 'isClosed)]
-                   (m this)
-                   (proxy-super isClosed)))
-    "toString" (fn [^Socket this]
-                 (if-let [m (get methods 'toString)]
-                   (m this)
-                   (proxy-super toString)))}))
+   (update-keys methods str)))
 
 (defn proxy-fn [{:keys [class interfaces protocols methods args]}]
   (let [interface-names (set (map class-name interfaces))]
