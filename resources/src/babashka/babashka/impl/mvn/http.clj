@@ -5,7 +5,7 @@
             [babashka.http-client :as http]
             [clojure.java.io :as io]
             [clojure.string :as str])
-  (:import [java.net ConnectException InetSocketAddress Proxy Socket URI URL]
+  (:import [java.net InetSocketAddress Proxy Socket URI URL]
            [java.security MessageDigest]
            [java.util Base64]
            [javax.net.ssl HttpsURLConnection SSLContext SSLSocketFactory]))
@@ -35,7 +35,7 @@
 
 (defn- read-response-head
   "Reads from in up to and including the first empty line.
-  Returns the status line, or nil if the response ends early or exceeds 64 KB."
+  Returns a map with :status and :headers, or nil if the response is invalid or exceeds 64 KB."
   [^java.io.InputStream in]
   (let [sb (StringBuilder.)]
     (loop []
@@ -43,13 +43,19 @@
         (when-not (or (neg? c) (= 65536 (.length sb)))
           (.append sb (char c))
           (if (and (= 10 c) (str/ends-with? sb "\r\n\r\n"))
-            (first (str/split-lines (str sb)))
+            (let [[status-line & lines] (str/split-lines (str sb))]
+              (when-let [[_ status] (re-find #"^HTTP/\S+ (\d{3})( |$)" status-line)]
+                {:status (parse-long status)
+                 :headers (into {}
+                                (map (fn [line]
+                                       (let [[k v] (str/split line #":" 2)]
+                                         [(str/lower-case k) (str/trim (str v))])))
+                                lines)}))
             (recur)))))))
 
 (defn- open-tunnel
   "Asks the proxy at the other end of socket for a tunnel to target.
-  Throws ConnectException if the proxy answers HTTP 407.
-  Throws IOException for any other refusal."
+  Throws ExceptionInfo with the response as ::refusal if the proxy refuses."
   [^Socket socket ^InetSocketAddress target {:keys [host port username password]}]
   (let [target-host (.getHostString target)
         address (str (if (str/includes? target-host ":") (str "[" target-host "]") target-host)
@@ -60,16 +66,13 @@
                                 "Proxy-Authorization: " (basic-auth-header username password) "\r\n\r\n")
                            "ISO-8859-1"))
     (.flush out)
-    (let [status-line (read-response-head (.getInputStream socket))]
+    (let [{:keys [status headers]} (read-response-head (.getInputStream socket))]
       (cond
-        (nil? status-line)
+        (nil? status)
         (throw (java.io.IOException. (str "invalid response to CONNECT from proxy " host ":" port)))
-        (not (re-find #"^\S+ 2\d\d( |$)" status-line))
-        (let [message (str "proxy " host ":" port " refused a tunnel to " address ": " status-line)]
-          ;; A ConnectException is not retried, so a wrong password is sent once.
-          (throw (if (re-find #"^\S+ 407( |$)" status-line)
-                   (ConnectException. message)
-                   (java.io.IOException. message))))))))
+        (not (<= 200 status 299))
+        (throw (ex-info (str "proxy " host ":" port " refused a tunnel to " address)
+                        {::refusal {:status status :headers (dissoc headers "location")}}))))))
 
 (defn- tunnel-socket [{:keys [host port] :as proxy-config}]
   (proxy [Socket] [Proxy/NO_PROXY]
@@ -221,7 +224,8 @@
 
 (defn- tunnel-request
   "Sends a request for an https URL through :tunnel without following redirects.
-  Returns a map with :status, :headers and :body."
+  Returns a map with :status, :headers and :body.
+  Returns the response of the proxy if it refuses the tunnel."
   [{:keys [method uri headers basic-auth as timeout tunnel]}]
   (let [^HttpsURLConnection conn (.openConnection (URL. uri) Proxy/NO_PROXY)]
     (doto conn
@@ -237,17 +241,21 @@
                            (basic-auth-header user pass)))
     (doseq [[k v] headers]
       (.setRequestProperty conn (name k) (str v)))
-    (let [status (.getResponseCode conn)
-          body (if (< status 400) (.getInputStream conn) (.getErrorStream conn))]
-      {:status status
-       :headers (into {}
-                      (keep (fn [[k vs]]
-                              (when k
-                                [(str/lower-case k) (if (= 1 (count vs)) (first vs) (vec vs))])))
-                      (.getHeaderFields conn))
-       :body (if (= :string as)
-               (if body (with-open [in body] (slurp in)) "")
-               body)})))
+    (try
+      (let [status (.getResponseCode conn)
+            body (if (< status 400) (.getInputStream conn) (.getErrorStream conn))]
+        {:status status
+         :headers (into {}
+                        (keep (fn [[k vs]]
+                                (when k
+                                  [(str/lower-case k) (if (= 1 (count vs)) (first vs) (vec vs))])))
+                        (.getHeaderFields conn))
+         :body (if (= :string as)
+                 (if body (with-open [in body] (slurp in)) "")
+                 body)})
+      (catch Exception e
+        (or (some (comp ::refusal ex-data) (take-while some? (iterate ex-cause e)))
+            (throw e))))))
 
 (defn- scheme [^URI uri]
   (some-> (.getScheme uri) str/lower-case))
