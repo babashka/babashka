@@ -66,6 +66,7 @@
         (throw (java.io.IOException. (str "invalid response to CONNECT from proxy " host ":" port)))
         (not (re-find #"^\S+ 2\d\d( |$)" status-line))
         (let [message (str "proxy " host ":" port " refused a tunnel to " address ": " status-line)]
+          ;; A ConnectException is not retried, so a wrong password is sent once.
           (throw (if (re-find #"^\S+ 407( |$)" status-line)
                    (ConnectException. message)
                    (java.io.IOException. message))))))))
