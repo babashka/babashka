@@ -1,7 +1,7 @@
 # Examples
 
 - [Examples](#examples)
-  - [Delete a list of files returned by a Unix command](#delete-a-list-of-files-returned-by-a-unix-command)
+  - [Delete files matching a pattern](#delete-files-matching-a-pattern)
   - [Calculate aggregate size of directory](#calculate-aggregate-size-of-directory)
   - [Shuffle the lines of a file](#shuffle-the-lines-of-a-file)
   - [Fetch latest Github release tag](#fetch-latest-github-release-tag)
@@ -46,10 +46,10 @@
 
 Here's a gallery of useful examples. Do you have a useful example? PR welcome!
 
-## Delete a list of files returned by a Unix command
+## Delete files matching a pattern
 
-```
-find . | grep conflict | bb -e '(run! fs/delete-if-exists (str/split-lines (slurp *in*)))'
+``` shell
+bb -e '(run! fs/delete-if-exists (fs/glob "." "**conflict*"))'
 ```
 
 ## Calculate aggregate size of directory
