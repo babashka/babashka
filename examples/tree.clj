@@ -1,12 +1,12 @@
 #!/usr/bin/env bb
 
-;; to run with clojure: clojure -Sdeps '{:deps {org.clojure/tools.cli {:mvn/version "0.4.2"}}}' examples/tree.clj src
+;; to run with clojure: clojure -Sdeps '{:deps {babashka/fs {:mvn/version "0.5.35"} org.babashka/cli {:mvn/version "0.12.92"}}}' -M examples/tree.clj src
 ;; to run with babashka: examples/tree.clj src
 
 (ns tree
   "Tree command, inspired by https://github.com/lambdaisland/birch."
-  (:require [clojure.java.io :as io]
-            [clojure.tools.cli :refer [parse-opts]]))
+  (:require [babashka.cli :as cli]
+            [babashka.fs :as fs]))
 
 (def I-branch "│   ")
 
@@ -17,14 +17,13 @@
 (def SPACER   "    ")
 
 (defn file-tree
-  [^java.io.File path]
-  (let [children (.listFiles path)
-        dir? (.isDirectory path)]
+  [path]
+  (let [dir? (fs/directory? path)]
     (cond->
-     {:name (.getName path)
+     {:name (str (fs/file-name path))
       :type (if dir? "directory" "file")}
       dir? (assoc :contents
-                  (map file-tree children)))))
+                  (map file-tree (fs/list-dir path))))))
 
 (defn render-tree
   [{:keys [:name :contents]}]
@@ -49,18 +48,15 @@
                          0)}
          (map stats (:contents file-tree))))
 
-(def cli-options [["-E" "--edn" "Output tree as EDN"]])
+(def spec {:edn {:desc "Output tree as EDN" :alias :E :coerce :boolean}})
 
 (defn -main [& args]
-  (let [{:keys [options arguments]}
-        (parse-opts args cli-options)
-        path (io/file
-              (or (first arguments)
-                  "."))
+  (let [{:keys [opts args]} (cli/parse-args args {:spec spec})
+        path (fs/path (or (first args) "."))
         tree (file-tree path)
         {:keys [total directories]}
         (stats tree)]
-    (if (:edn options)
+    (if (:edn opts)
       (prn tree)
       (do
         (doseq [l (render-tree tree)]

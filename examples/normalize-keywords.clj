@@ -1,21 +1,25 @@
 (ns normalize-keywords
-  (:require [babashka.pods :as pods]
-            [clojure.java.io :as io]
+  (:require [babashka.fs :as fs]
+            [babashka.process :as p]
+            [clojure.edn :as edn]
             [rewrite-clj.node :as node]
             [rewrite-clj.zip :as z]))
-
-(pods/load-pod 'clj-kondo/clj-kondo "2022.11.02")
-
-(require '[pod.borkdude.clj-kondo :as clj-kondo])
 
 (def code (first *command-line-args*))
 
 (defn findings [file-path]
-  (->> (clj-kondo/run! {:lint [file-path]
-                        :config {:output {:analysis {:keywords true}}}})
+  (->> (p/shell {:out :string :continue true}
+                "clj-kondo" "--config" "{:output {:format :edn :analysis {:keywords true}}}"
+                "--lint" file-path)
+       :out
+       edn/read-string
        :analysis
        :keywords
-       (filter (some-fn :alias :auto-resolved))))
+       (filter (some-fn :alias :auto-resolved))
+       (sort-by (juxt :row :col))
+       (partition-by (juxt :row :col))
+       (map first)
+       seq))
 
 (defn finding->keyword [{:keys [:ns :name]}]
   (keyword (str ns) (str name)))
@@ -35,9 +39,10 @@
           (recur (z/next zloc) findings)))
       (str (z/root zloc)))))
 
-(doseq [f (file-seq (io/file code))
-        :when (re-find #"\.clj[cdsx]?$" (str f))
+(doseq [f (if (fs/directory? code)
+            (fs/glob code "**.{clj,cljc,cljd,cljs,cljx}")
+            [code])
         :let [file-path (str f)]]
   (when-let [findings' (findings file-path)]
     (prn (format "Rewriting %s" file-path))
-    (spit f (remove-locs (z/of-file file-path) findings'))))
+    (spit file-path (remove-locs (z/of-file file-path) findings'))))
