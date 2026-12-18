@@ -1,8 +1,8 @@
 #!/usr/bin/env bb
 
-(require '[clojure.edn :as edn])
-(require '[clojure.java.shell :refer [sh]])
-(require '[clojure.string :as str])
+(require '[babashka.process :as p]
+         '[clojure.edn :as edn]
+         '[clojure.string :as str])
 
 (def deps (-> (slurp (or (first *command-line-args*)
                          "deps.edn"))
@@ -13,8 +13,7 @@
                                (vals deps))))
 
 (defn deps->versions [deps]
-  (let [res (sh "clojure" "-Sdeps" (str {:deps deps}) "-Stree")
-        tree (:out res)
+  (let [tree (:out (p/shell {:out :string} "clojure" "-Sdeps" (str {:deps deps}) "-Stree"))
         lines (str/split tree #"\n")
         top-level (remove #(str/starts-with? % " ") lines)
         deps (map #(str/split % #" ") top-level)]

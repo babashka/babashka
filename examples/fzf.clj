@@ -1,9 +1,6 @@
 (require '[babashka.process :as p])
 
 (defn fzf [s]
-  (let [proc (p/process ["fzf" "-m"]
-                        {:in s :err :inherit
-                         :out :string})]
-    (:out @proc)))
+  (:out @(p/process {:in s :err :inherit :out :string} "fzf" "-m")))
 
 (fzf (slurp *in*))

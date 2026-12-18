@@ -1,11 +1,8 @@
 #!/usr/bin/env bb
-(require '[babashka.classpath :refer [add-classpath]])
-(require '[clojure.java.shell :refer [sh]])
-(require '[clojure.pprint :refer [pprint]])
+(require '[babashka.deps :as deps]
+         '[clojure.pprint :refer [pprint]])
 
-(def deps '{:deps {cprop {:mvn/version "0.1.17"}}})
-(def cp (:out (sh "clojure" "-Spath" "-Sdeps" (str deps))))
-(add-classpath cp)
+(deps/add-deps '{:deps {cprop/cprop {:mvn/version "0.1.21"}}})
 
 (require '[cprop.core :refer [load-config]])
 (require '[cprop.source :refer [from-props-file]])
