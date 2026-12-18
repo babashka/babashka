@@ -258,6 +258,7 @@ Together](https://www.clojuriststogether.org/).
 - [Clojurists Together](https://www.clojuriststogether.org/)
 - [Nubank](https://nubank.com.br/)
 - [Health Samurai](https://www.health-samurai.io/)
+- [Metabase](https://www.metabase.com/)
 - [Singlewire Software](https://www.singlewire.com/)
 - [Biotz](https://www.biotz.io/)
 - [Multiply](https://multiply.co/)
