@@ -126,6 +126,8 @@ instrumentation! Its readme also contains instructions on how to use
 
 ### [clj-http-lite](https://github.com/clj-commons/clj-http-lite)
 
+Use the built-in [babashka.http-client](https://github.com/babashka/http-client) for new code.
+
 Example:
 
 ``` shell
