@@ -49,7 +49,7 @@ Here's a gallery of useful examples. Do you have a useful example? PR welcome!
 ## Delete a list of files returned by a Unix command
 
 ```
-find . | grep conflict | bb -i '(run! fs/delete-if-exists *input*)'
+find . | grep conflict | bb -e '(run! fs/delete-if-exists (str/split-lines (slurp *in*)))'
 ```
 
 ## Calculate aggregate size of directory
@@ -85,7 +85,7 @@ $ cat /tmp/test.txt
 3 Babashka
 4 Goodbye
 
-$ < /tmp/test.txt bb -io '(shuffle *input*)'
+$ < /tmp/test.txt bb -e '(run! println (shuffle (str/split-lines (slurp *in*))))'
 3 Babashka
 2 Clojure
 4 Goodbye
@@ -141,7 +141,7 @@ Contributed by [@plexus](https://github.com/plexus).
 
 ``` shellsession
 $ curl https://clojars.org/stats/all.edn |
-bb -o '(for [[[group art] counts] *input*] (str (reduce + (vals counts))  " " group "/" art))' |
+bb -e '(doseq [[[group art] counts] (edn/read-string (slurp *in*))] (println (reduce + (vals counts)) (str group "/" art)))' |
 sort -rn |
 less
 14113842 clojure-complete/clojure-complete
@@ -194,7 +194,7 @@ Contributed by [@plexus](https://github.com/plexus).
 ``` shellsession
 $ cat project.clj |
 sed -e 's/#=//g' -e 's/~@//g' -e 's/~//g' |
-bb '(let [{:keys [dependencies source-paths resource-paths]} (apply hash-map (drop 3 *input*))]
+bb -e '(let [{:keys [dependencies source-paths resource-paths]} (apply hash-map (drop 3 (edn/read-string (slurp *in*))))]
   {:paths (into source-paths resource-paths)
    :deps (into {} (for [[d v] dependencies] [d {:mvn/version v}]))}) ' |
 jet --pretty > deps.edn
