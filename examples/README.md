@@ -1,7 +1,7 @@
 # Examples
 
 - [Examples](#examples)
-  - [Delete a list of files returned by a Unix command](#delete-a-list-of-files-returned-by-a-unix-command)
+  - [Delete files matching a pattern](#delete-files-matching-a-pattern)
   - [Calculate aggregate size of directory](#calculate-aggregate-size-of-directory)
   - [Shuffle the lines of a file](#shuffle-the-lines-of-a-file)
   - [Fetch latest Github release tag](#fetch-latest-github-release-tag)
@@ -29,7 +29,6 @@
   - [Torrent viewer](#torrent-viewer)
   - [cprop.clj](#cpropclj)
   - [fzf](#fzf)
-  - [digitalocean-ping.clj](#digitalocean-pingclj)
   - [download-aliases.clj](#download-aliasesclj)
   - [Is TTY?](#is-tty)
   - [normalize-keywords.clj](#normalize-keywordsclj)
@@ -47,10 +46,10 @@
 
 Here's a gallery of useful examples. Do you have a useful example? PR welcome!
 
-## Delete a list of files returned by a Unix command
+## Delete files matching a pattern
 
-```
-find . | grep conflict | bb -i '(doseq [f *input*] (.delete (io/file f)))'
+``` shell
+bb -e '(run! fs/delete-if-exists (fs/glob "." "**conflict*"))'
 ```
 
 ## Calculate aggregate size of directory
@@ -58,12 +57,15 @@ find . | grep conflict | bb -i '(doseq [f *input*] (.delete (io/file f)))'
 ``` clojure
 #!/usr/bin/env bb
 
-(as-> (io/file (or (first *command-line-args*) ".")) $
-  (file-seq $)
-  (map #(.length %) $)
-  (reduce + $)
-  (/ $ (* 1024 1024))
-  (println (str (int $) "M")))
+(require '[babashka.fs :as fs])
+
+(->> (fs/glob (or (first *command-line-args*) ".") "**" {:hidden true})
+     (filter fs/regular-file?)
+     (map fs/size)
+     (reduce +)
+     (#(quot % (* 1024 1024)))
+     (format "%dM")
+     println)
 ```
 
 ``` shellsession
@@ -83,7 +85,7 @@ $ cat /tmp/test.txt
 3 Babashka
 4 Goodbye
 
-$ < /tmp/test.txt bb -io '(shuffle *input*)'
+$ < /tmp/test.txt bb -e '(run! println (shuffle (str/split-lines (slurp *in*))))'
 3 Babashka
 2 Clojure
 4 Goodbye
@@ -92,18 +94,18 @@ $ < /tmp/test.txt bb -io '(shuffle *input*)'
 
 ## Fetch latest Github release tag
 
-``` shell
-(require '[clojure.java.shell :refer [sh]]
-         '[cheshire.core :as json])
+``` clojure
+(require '[babashka.http-client :as http]
+         '[clojure.data.json :as json])
 
 (defn babashka-latest-version []
-  (-> (sh "curl" "https://api.github.com/repos/babashka/babashka/tags")
-      :out
-      (json/parse-string true)
+  (-> (http/get "https://api.github.com/repos/babashka/babashka/tags")
+      :body
+      (json/read-str :key-fn keyword)
       first
       :name))
 
-(babashka-latest-version) ;;=> "v0.0.73"
+(babashka-latest-version) ;;=> "v1.13.232"
 ```
 
 ## Generate deps.edn entry for a gitlib
@@ -111,23 +113,23 @@ $ < /tmp/test.txt bb -io '(shuffle *input*)'
 ``` clojure
 #!/usr/bin/env bb
 
-(require '[clojure.java.shell :refer [sh]]
+(require '[babashka.process :as p]
          '[clojure.string :as str])
 
 (let [[username project branch] *command-line-args*
       branch (or branch "master")
       url (str "https://github.com/" username "/" project)
-      sha (-> (sh "git" "ls-remote" url branch)
+      sha (-> (p/shell {:out :string} "git" "ls-remote" url branch)
               :out
               (str/split #"\s")
               first)]
-  {:git/url url
-   :sha sha})
+  (prn {:git/url url
+        :git/sha sha}))
 ```
 
 ``` shell
 $ gitlib.clj nate fs
-{:git/url "https://github.com/nate/fs", :sha "75b9fcd399ac37cb4f9752a4c7a6755f3fbbc000"}
+{:git/url "https://github.com/nate/fs", :git/sha "75b9fcd399ac37cb4f9752a4c7a6755f3fbbc000"}
 $ clj -Sdeps "{:deps {fs $(gitlib.clj nate fs)}}" \
   -e "(require '[nate.fs :as fs]) (fs/creation-time \".\")"
 #object[java.nio.file.attribute.FileTime 0x5c748168 "2019-07-05T14:06:26Z"]
@@ -139,7 +141,7 @@ Contributed by [@plexus](https://github.com/plexus).
 
 ``` shellsession
 $ curl https://clojars.org/stats/all.edn |
-bb -o '(for [[[group art] counts] *input*] (str (reduce + (vals counts))  " " group "/" art))' |
+bb -e '(doseq [[[group art] counts] (edn/read-string (slurp *in*))] (println (reduce + (vals counts)) (str group "/" art)))' |
 sort -rn |
 less
 14113842 clojure-complete/clojure-complete
@@ -153,7 +155,7 @@ less
 See [examples/tree.clj](https://github.com/babashka/babashka/blob/master/examples/tree.clj).
 
 ``` shellsession
-$ clojure -Sdeps '{:deps {org.clojure/tools.cli {:mvn/version "0.4.2"}}}' examples/tree.clj src
+$ clojure -Sdeps '{:deps {babashka/fs {:mvn/version "0.5.35"} org.babashka/cli {:mvn/version "0.12.92"}}}' -M examples/tree.clj src
 src
 └── babashka
     ├── impl
@@ -177,12 +179,12 @@ Inspired by an idea from [@seancorfield](https://github.com/seancorfield).
 
 ``` shellsession
 $ cat /tmp/deps.edn
-{:deps {cheshire {:mvn/version "5.8.1"}
-        clj-http {:mvn/version "3.4.0"}}}
+{:deps {cheshire/cheshire {:mvn/version "5.8.1"}
+        medley/medley {:mvn/version "1.0.0"}}}
 
 $ examples/outdated.clj /tmp/deps.edn
-clj-http/clj-http can be upgraded from 3.4.0 to 3.10.0
-cheshire/cheshire can be upgraded from 5.8.1 to 5.9.0
+medley/medley can be upgraded from 1.0.0 to 1.4.0
+cheshire/cheshire can be upgraded from 5.8.1 to 6.2.1
 ```
 
 ## Convert project.clj to deps.edn
@@ -192,7 +194,7 @@ Contributed by [@plexus](https://github.com/plexus).
 ``` shellsession
 $ cat project.clj |
 sed -e 's/#=//g' -e 's/~@//g' -e 's/~//g' |
-bb '(let [{:keys [dependencies source-paths resource-paths]} (apply hash-map (drop 3 *input*))]
+bb -e '(let [{:keys [dependencies source-paths resource-paths]} (apply hash-map (drop 3 (edn/read-string (slurp *in*))))]
   {:paths (into source-paths resource-paths)
    :deps (into {} (for [[d v] dependencies] [d {:mvn/version v}]))}) ' |
 jet --pretty > deps.edn
@@ -323,25 +325,22 @@ See [examples/whatsapp_frequencies.clj](whatsapp_frequencies.clj)
 
 ## Find unused vars
 
-[This](hsqldb_unused_vars.clj) script invokes clj-kondo, stores
-returned data in an in memory HSQLDB database and prints the result of a query
+[This](sqlite.clj) script invokes clj-kondo, stores
+returned data in an in memory SQLite database and prints the result of a query
 which finds unused vars. It uses
-[pod-babashka-hsqldb](https://github.com/borkdude/pod-babashka-hsqldb).
+[babashka.sqlite](https://github.com/babashka/babashka.sqlite).
 
 ``` shell
-$ bb examples/hsqldb_unused_vars.clj src
+$ bb examples/sqlite.clj src
 
-|                   :VARS/NS |               :VARS/NAME |                     :VARS/FILENAME | :VARS/ROW | :VARS/COL |
-|----------------------------|--------------------------|------------------------------------|-----------|-----------|
-| babashka.impl.bencode.core |           read-netstring | src/babashka/impl/bencode/core.clj |       162 |         1 |
-| babashka.impl.bencode.core |          write-netstring | src/babashka/impl/bencode/core.clj |       201 |         1 |
-|      babashka.impl.classes | generate-reflection-file |      src/babashka/impl/classes.clj |       230 |         1 |
-|    babashka.impl.classpath |      ->DirectoryResolver |    src/babashka/impl/classpath.clj |        12 |         1 |
-|    babashka.impl.classpath |        ->JarFileResolver |    src/babashka/impl/classpath.clj |        37 |         1 |
-|    babashka.impl.classpath |                 ->Loader |    src/babashka/impl/classpath.clj |        47 |         1 |
-| babashka.impl.clojure.test |            file-position | src/babashka/impl/clojure/test.clj |       286 |         1 |
-| babashka.impl.nrepl-server |             stop-server! | src/babashka/impl/nrepl_server.clj |       179 |         1 |
-|              babashka.main |                    -main |              src/babashka/main.clj |       485 |         1 |
+|                                   :ns |                    :name |                                     :filename | :row | :col |
+|---------------------------------------+--------------------------+-----------------------------------------------+------+------|
+|           babashka.impl.error-handler |             print-locals |           src/babashka/impl/error_handler.clj |   68 |    1 |
+| babashka.impl.clojure.spec.test.alpha |      enumerate-namespace | src/babashka/impl/clojure/spec/test/alpha.clj |   44 |    1 |
+|  babashka.impl.clojure.spec.gen.alpha |               generator? |  src/babashka/impl/clojure/spec/gen/alpha.clj |   33 |    3 |
+|  babashka.impl.clojure.spec.gen.alpha |          lazy-combinator |  src/babashka/impl/clojure/spec/gen/alpha.clj |   57 |    1 |
+|  babashka.impl.clojure.spec.gen.alpha |                lazy-prim |  src/babashka/impl/clojure/spec/gen/alpha.clj |   80 |    1 |
+...
 ```
 
 ## List contents of jar file
@@ -430,18 +429,6 @@ Example usage:
 
 ``` shell
 $ cat src/babashka/main.clj | bb examples/fzf.clj
-```
-
-## [digitalocean-ping.clj](digitalocean-ping.clj)
-
-The script allows to define which DigitalOcean cloud datacenter (region) has best network performance (ping latency).
-
-See [digitalocean-ping.clj](digitalocean-ping.clj)
-
-Example usage:
-
-``` shell
-$ bb digitalocean-ping.clj
 ```
 
 ## [download-aliases.clj](download-aliases.clj)

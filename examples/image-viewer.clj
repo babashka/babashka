@@ -1,34 +1,33 @@
 #!/usr/bin/env bb
 
 (ns image-viewer
-  (:require [clojure.java.browse :as browse]
-            [clojure.java.io :as io]
+  (:require [babashka.cli :as cli]
+            [babashka.fs :as fs]
+            [clojure.java.browse :as browse]
             [clojure.string :as str]
-            [clojure.tools.cli :refer [parse-opts]]
             [org.httpkit.server :as server])
   (:import [java.net URLDecoder URLEncoder]))
 
-(def cli-options [["-p" "--port PORT" "Port for HTTP server" :default 8090 :parse-fn #(Integer/parseInt %)]
-                  ["-d" "--dir DIR" "Directory to scan for images" :default "."]])
-(def opts (:options (parse-opts *command-line-args* cli-options)))
+(def opts (cli/parse-opts *command-line-args*
+                          {:spec {:port {:desc "Port for HTTP server" :alias :p :default 8090 :coerce :long}
+                                  :dir {:desc "Directory to scan for images" :alias :d :default "."}}}))
 (def port (:port opts))
 (def dir (:dir opts))
 
+(def image-exts #{"jpg" "jpeg" "png" "gif" "svg"})
+
 (def images
-  (filter #(and (.isFile %)
-                (let [name (.getName %)
-                      ext (some-> (str/split name #"\.")
-                                  last
-                                  str/lower-case)]
-                  (contains? #{"jpg" "jpeg" "png" "gif" "svg"} ext)))
-          (file-seq (io/file dir))))
+  (->> (fs/glob dir "**")
+       (filter #(and (fs/regular-file? %)
+                     (image-exts (some-> (fs/extension %) str/lower-case))))
+       vec))
 
 (def image-count (count images))
 
 (defn page [n]
   (let [prev (max 0 (dec n))
         next (min (inc n) (dec image-count))
-        file-path (.getCanonicalPath (nth images n))
+        file-path (str (fs/canonicalize (nth images n)))
         encoded-file-path (URLEncoder/encode file-path)]
     {:body (format "
 <!DOCTYPE html>
@@ -63,7 +62,7 @@ Navigation: use left/right arrow keys
    (cond
     ;; serve the file
     (str/starts-with? uri "/assets")
-      (let [f (io/file (-> (str/replace uri "assets" "")
+      (let [f (fs/file (-> (str/replace uri "assets" "")
                             (URLDecoder/decode)))]
         {:body f})
     ;; serve html

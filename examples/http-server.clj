@@ -4,32 +4,28 @@
 
 ;; Based on https://github.com/babashka/babashka/blob/master/examples/image-viewer.clj
 (ns http-server
-  (:require [babashka.fs :as fs]
+  (:require [babashka.cli :as cli]
+            [babashka.fs :as fs]
             [clojure.java.browse :as browse]
             [clojure.string :as str]
-            [clojure.tools.cli :refer [parse-opts]]
             [hiccup2.core :as html]
             [org.httpkit.server :as server])
   (:import [java.net URLDecoder URLEncoder]))
 
-(def cli-options [["-p" "--port PORT" "Port for HTTP server" :default 8090 :parse-fn #(Integer/parseInt %)]
-                  ["-d" "--dir DIR" "Directory to serve files from" :default "."]
-                  ["-h" "--help" "Print usage info"]])
+(def spec {:port {:desc "Port for HTTP server" :alias :p :default 8090 :coerce :long}
+           :dir {:desc "Directory to serve files from" :alias :d :default "."}
+           :help {:desc "Print usage info" :alias :h :coerce :boolean}})
 
-(def parsed-args (parse-opts *command-line-args* cli-options))
-(def opts (:options parsed-args))
+(def opts (cli/parse-opts *command-line-args*
+                          {:spec spec
+                           :restrict true
+                           :error-fn (fn [{:keys [msg]}]
+                                       (throw (ex-info msg {:babashka/exit 1})))}))
 
-(cond
-  (:help opts)
-  (do (println "Start a http server for static files in the given dir. Usage:\n" (:summary parsed-args))
-      (System/exit 0))
-
-  (:errors parsed-args)
-  (do (println "Invalid arguments:\n" (str/join "\n" (:errors parsed-args)))
-      (System/exit 1))
-
-  :else
-  :continue)
+(when (:help opts)
+  (throw (ex-info (str "Start a http server for static files in the given dir. Usage:\n"
+                       (cli/format-opts {:spec spec}))
+                  {:babashka/exit 0})))
 
 
 (def port (:port opts))

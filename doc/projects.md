@@ -126,12 +126,12 @@ instrumentation! Its readme also contains instructions on how to use
 
 ### [clj-http-lite](https://github.com/clj-commons/clj-http-lite)
 
+Use the built-in [babashka.http-client](https://github.com/babashka/http-client) for new code.
+
 Example:
 
 ``` shell
-$ export BABASHKA_CLASSPATH="$(clojure -Sdeps '{:deps {org.clj-commons/clj-http-lite {:mvn/version "0.4.392"}}}' -Spath)"
-
-$ bb "(require '[clj-http.lite.client :as client]) (:status (client/get \"https://www.clojure.org\"))"
+$ bb -Sdeps '{:deps {org.clj-commons/clj-http-lite {:mvn/version "1.0.13"}}}' "(require '[clj-http.lite.client :as client]) (:status (client/get \"https://www.clojure.org\"))"
 200
 ```
 
@@ -145,9 +145,7 @@ An babashka-compatible implementation of `clojure.spec.alpha`. See
 This library checks if no assertions have been made in a test:
 
 ``` shell
-$ export BABASHKA_CLASSPATH=$(clojure -Spath -Sdeps '{:deps {borkdude/missing.test.assertions {:git/url "https://github.com/borkdude/missing.test.assertions" :sha "603cb01bee72fb17addacc53c34c85612684ad70"}}}')
-
-$ lein bb "(require '[missing.test.assertions] '[clojure.test :as t]) (t/deftest foo) (t/run-tests)"
+$ bb -Sdeps '{:deps {borkdude/missing.test.assertions {:git/url "https://github.com/borkdude/missing.test.assertions" :git/sha "603cb01bee72fb17addacc53c34c85612684ad70"}}}' "(require '[missing.test.assertions] '[clojure.test :as t]) (t/deftest foo) (t/run-tests)"
 
 Testing user
 WARNING: no assertions made in test foo
@@ -162,9 +160,7 @@ Ran 1 tests containing 0 assertions.
 Example:
 
 ``` shell
-$ export BABASHKA_CLASSPATH=$(clojure -Spath -Sdeps '{:deps {medley/medley {:mvn/version "1.3.0"}}}')
-
-$ bb -e "(require '[medley.core :as m]) (m/index-by :id [{:id 1} {:id 2}])"
+$ bb -Sdeps '{:deps {medley/medley {:mvn/version "1.4.0"}}}' -e "(require '[medley.core :as m]) (m/index-by :id [{:id 1} {:id 2}])"
 {1 {:id 1}, 2 {:id 2}}
 ```
 
@@ -175,15 +171,13 @@ A debug REPL library.
 Latest coordinates checked with with bb:
 
 ``` clojure
-{:git/url "https://github.com/technomancy/limit-break" :sha "050fcfa0ea29fe3340927533a6fa6fffe23bfc2f" :deps/manifest :deps}
+{:git/url "https://github.com/technomancy/limit-break" :git/sha "050fcfa0ea29fe3340927533a6fa6fffe23bfc2f" :deps/manifest :deps}
 ```
 
 Example:
 
 ``` shell
-$ export BABASHKA_CLASSPATH="$(clojure -Sdeps '{:deps {limit-break {:git/url "https://github.com/technomancy/limit-break" :sha "050fcfa0ea29fe3340927533a6fa6fffe23bfc2f" :deps/manifest :deps}}}' -Spath)"
-
-$ bb "(require '[limit.break :as lb]) (let [x 1] (lb/break))"
+$ bb -Sdeps '{:deps {limit-break/limit-break {:git/url "https://github.com/technomancy/limit-break" :git/sha "050fcfa0ea29fe3340927533a6fa6fffe23bfc2f" :deps/manifest :deps}}}' "(require '[limit.break :as lb]) (let [x 1] (lb/break))"
 Babashka v0.0.49 REPL.
 Use :repl/quit or :repl/exit to quit the REPL.
 Clojure rocks, Bash reaches.
@@ -199,9 +193,7 @@ with `clojure.data.csv`, but in case you need this other library, this is how
 you can use it:
 
 ``` shell
-export BABASHKA_CLASSPATH="$(clojure -Sdeps '{:deps {clojure-csv {:mvn/version "RELEASE"}}}' -Spath)"
-
-./bb -e "
+bb -Sdeps '{:deps {clojure-csv/clojure-csv {:mvn/version "2.0.2"}}}' -e "
 (require '[clojure-csv.core :as csv])
 (csv/write-csv (csv/parse-csv \"a,b,c\n1,2,3\"))
 "
@@ -212,24 +204,22 @@ export BABASHKA_CLASSPATH="$(clojure -Sdeps '{:deps {clojure-csv {:mvn/version "
 Example:
 
 ``` shell
-$ export BABASHKA_CLASSPATH=$(clojure -Spath -Sdeps '{:deps {lambdaisland/regal {:mvn/version "0.0.143"}}}')
-
-$ bb -e "(require '[lambdaisland.regal :as regal]) (regal/regex [:* \"ab\"])"
-#"(?:\Qab\E)*"
+$ bb -Sdeps '{:deps {lambdaisland/regal {:mvn/version "0.1.175"}}}' -e "(require '[lambdaisland.regal :as regal]) (regal/regex [:* \"ab\"])"
+#"(?:ab)*"
 ```
 
 ### [cprop](https://github.com/tolitius/cprop/)
 
-A clojure configuration library. Latest test version: `"0.1.16"`.
+A clojure configuration library. Latest test version: `"0.1.21"`.
 
 ### [comb](https://github.com/weavejester/comb)
 
-Simple templating system for Clojure. Latest tested version: `"0.1.1"`.
+Simple templating system for Clojure. Latest tested version: `"1.0.0"`.
 
 ``` clojure
 (require '[babashka.deps :as deps])
 
-(deps/add-deps '{:deps {comb/comb {:mvn/version "0.1.1"}}})
+(deps/add-deps '{:deps {comb/comb {:mvn/version "1.0.0"}}})
 
 (require '[comb.template :as template])
 
@@ -243,12 +233,12 @@ Docopt implementation in Clojure, compatible with babashka.
 ### [arrangement](https://github.com/greglook/clj-arrangement)
 
 A micro-library which provides a total-ordering comparator for Clojure
-values. Tested with version `1.2.0`.
+values. Tested with version `2.1.0`.
 
 ### [clojure.math.combinatorics](https://github.com/clojure/math.combinatorics)
 
 ``` clojure
-$ bb --classpath "$(clojure -Spath -Sdeps '{:deps {org.clojure/math.combinatorics {:mvn/version "0.1.6"}}}')" \
+$ bb -Sdeps '{:deps {org.clojure/math.combinatorics {:mvn/version "0.3.2"}}}' \
      -e "(use 'clojure.math.combinatorics) (permutations [:a :b])"
 ((:a :b) (:b :a))
 ```
@@ -258,9 +248,7 @@ $ bb --classpath "$(clojure -Spath -Sdeps '{:deps {org.clojure/math.combinatoric
 Yet another doctest implementation in Clojure.
 
 ``` clojure
-$ export BABASHKA_CLASSPATH=$(clojure -Sdeps '{:deps {testdoc {:mvn/version "1.2.0"}}}' -Spath)
-
-$ bb '(ns foo (:use clojure.test testdoc.core))
+$ bb -Sdeps '{:deps {testdoc/testdoc {:mvn/version "1.4.1"}}}' '(ns foo (:use clojure.test testdoc.core))
 (defn foo "
   => (foo)
   :foox"
@@ -271,8 +259,8 @@ $ bb '(ns foo (:use clojure.test testdoc.core))
 
 (test-var (var footest))'
 
-FAIL in (footest) (:1)
-(= (foo) :foox)
+FAIL in (footest) (NO_SOURCE_PATH:7)
+(= (foo) :foox), [line: 2]
 expected: :foox
   actual: :foo
 ```
@@ -282,8 +270,7 @@ expected: :foox
 Library for printing tables.
 
 ``` clojure
-$ export BABASHKA_CLASSPATH=$(clojure -Spath -Sdeps '{:deps {doric {:mvn/version "0.9.0"}}}')
-$ bb "(use 'doric.core) (println (table [:a :b :c] [{:a 1 :b 2 :c 3} {:a 4 :b 5 :c 6}]))"
+$ bb -Sdeps '{:deps {doric/doric {:mvn/version "0.9.0"}}}' "(use 'doric.core) (println (table [:a :b :c] [{:a 1 :b 2 :c 3} {:a 4 :b 5 :c 6}]))"
 |---+---+---|
 | A | B | C |
 |---+---+---|
@@ -299,8 +286,6 @@ with xml.
 
 Small sample:
 ``` clojure
-$ export BABASHKA_CLASSPATH=$(clojure -Spath -Sdeps '{:deps {org.clojure/data.zip {:mvn/version "1.0.0"}}}')
-
 $ cat data_zip_xml.clj
 (require '[clojure.data.xml :as xml])
 (require '[clojure.zip :as zip])
@@ -315,7 +300,7 @@ $ cat data_zip_xml.clj
   (prn :alice-is-a (xml1-> xml :character [(attr= :name "alice")] (attr :type)))
   (prn :animal-is-called (xml1-> xml :character [(attr= :type "animal")] (attr :name))))
 
-$ bb data_zip_xml.clj
+$ bb -Sdeps '{:deps {org.clojure/data.zip {:mvn/version "1.1.1"}}}' data_zip_xml.clj
 :alice-is-a "person"
 :animal-is-called "march hare"
 ```
@@ -339,7 +324,7 @@ A library for word case conversions.
 ``` clojure
 (require '[babashka.deps :as deps])
 
-(deps/add-deps '{:deps {camel-snake-kebab/camel-snake-kebab {:mvn/version "0.4.2"}}})
+(deps/add-deps '{:deps {camel-snake-kebab/camel-snake-kebab {:mvn/version "0.4.3"}}})
 
 (require '[camel-snake-kebab.core :as csk])
 
@@ -367,7 +352,7 @@ Spying and stubbing library, primarily intended for tests.
 A clojure tool to navigate through your data. This example will launch a browser to view your `deps.edn`:
 
 ``` clojure
-$ cat deps.edn | bb -e "(babashka.deps/add-deps '{:deps {djblue/portal {:mvn/version \"0.9.0\"}}})" \
+$ cat deps.edn | bb -e "(babashka.deps/add-deps '{:deps {djblue/portal {:mvn/version \"0.69.2\"}}})" \
                     -e "(require 'portal.main)" \
                     -e '(portal.main/-main "edn")'
 ```
@@ -379,8 +364,7 @@ Also see [examples](https://github.com/babashka/babashka/tree/master/examples#po
 Analysis and comparison of artifact version numbers.
 
 ``` clojure
-> export BABASHKA_CLASSPATH=$(clojure -Spath -Sdeps '{:deps {version-clj/version-clj {:mvn/version "0.1.2"}}}')
-> bb --repl
+> bb -Sdeps '{:deps {version-clj/version-clj {:mvn/version "2.0.3"}}}' repl
 ...
 user=> (require '[version-clj.core :as ver])
 nil
@@ -399,18 +383,18 @@ user=> (ver/version-compare "1.0" "1.0.0")
 Pattern matching library:
 
 ``` clojure
-$ rlwrap bb -cp "$(clojure -Spath -Sdeps '{:deps {io.xapix/matchete {:mvn/version "1.2.0"}}}')"
+$ bb -Sdeps '{:deps {io.xapix/matchete {:mvn/version "2.0.0"}}}' repl
 user=> (require '[matchete.core :as mc])
 nil
-user=> (mc/matches '{?k 1} {:x 1 :y 1})"
-({?k :y} {?k :x})
+user=> (mc/matches '{?k 1} {:x 1 :y 1})
+({?k :x} {?k :y})
 ```
 
 ### [progrock](https://github.com/weavejester/progrock)
 
 A functional Clojure progress bar for the command line.
 
-Tested version: 0.1.2.
+Tested version: 1.0.0.
 
 ### [clj-commons/fs](https://github.com/clj-commons/fs)
 
@@ -419,7 +403,7 @@ File system utilities for Clojure.
 ``` clojure
 (require '[babashka.deps :as deps])
 
-(deps/add-deps '{:deps {clj-commons/fs {:mvn/version "1.5.2"}}})
+(deps/add-deps '{:deps {clj-commons/fs {:mvn/version "1.6.312"}}})
 
 (require '[me.raynes.fs :as fs])
 
@@ -431,7 +415,7 @@ File system utilities for Clojure.
 ``` clojure
 (require '[babashka.deps :as deps])
 
-(deps/add-deps '{:deps {cljc.java-time/cljc.java-time {:mvn/version "0.1.12"}}})
+(deps/add-deps '{:deps {com.widdindustries/cljc.java-time {:mvn/version "1.0.1"}}})
 
 (require  '[cljc.java-time.local-date :as ld])
 
@@ -496,7 +480,7 @@ Working with failed computations in Clojure.
 ``` clojure
 (require '[babashka.deps :as deps])
 
-(deps/add-deps '{:deps {failjure/failjure {:mvn/version "2.1.1"}}})
+(deps/add-deps '{:deps {failjure/failjure {:mvn/version "2.3.70"}}})
 
 (require '[failjure.core :as f])
 
@@ -511,7 +495,7 @@ The `io.aviso.ansi` namespace provides ANSI font and background color support.
 (require '[babashka.deps :as deps])
 
 (deps/add-deps
- '{:deps {io.aviso/pretty {:mvn/version "0.1.36"}}})
+ '{:deps {io.aviso/pretty {:mvn/version "1.4.4"}}})
 
 (require '[io.aviso.ansi :as ansi])
 
@@ -553,7 +537,7 @@ Example:
 #!/usr/bin/env bb
 
 (require '[babashka.deps :as deps])
-(deps/add-deps '{:deps {borkdude/rewrite-edn {:mvn/version "0.0.2"}}})
+(deps/add-deps '{:deps {borkdude/rewrite-edn {:mvn/version "0.6.11"}}})
 (require '[borkdude.rewrite-edn :as r])
 
 (def edn-string (slurp "deps.edn"))
@@ -576,8 +560,8 @@ Example:
 
 (deps/add-deps
  '{:deps {borkdude/spartan.spec {:git/url "https://github.com/borkdude/spartan.spec"
-                                 :sha "bf4ace4a857c29cbcbb934f6a4035cfabe173ff1"}
-          expound/expound {:mvn/version "0.8.9"}}})
+                                 :git/sha "b118a95e4db91b53341a62565b852a20d40b34e6"}
+          expound/expound {:mvn/version "0.9.0"}}})
 
 ;; Loading spartan.spec will create a namespace clojure.spec.alpha for compatibility:
 (require 'spartan.spec)
@@ -601,7 +585,7 @@ script.clj:
   (:require [babashka.deps :as deps]))
 
 (deps/add-deps
- '{:deps {com.grammarly/omniconf {:mvn/version "0.4.3"}}})
+ '{:deps {com.grammarly/omniconf {:mvn/version "0.5.2"}}})
 
 (require '[omniconf.core :as cfg])
 (cfg/define {:foo {}})
@@ -620,8 +604,7 @@ Populating Omniconf from env: 1 value(s)
 Enhanced try and throw for Clojure leveraging Clojure's capabilities.
 
 ``` clojure
-$ export BABASHKA_CLASSPATH=$(clojure -Spath -Sdeps '{:deps {slingshot/slingshot {:mvn/version "0.12.2"}}}')
-$ bb -e "(require '[slingshot.slingshot :as s]) (s/try+ (s/throw+ {:type ::foo}) (catch [:type ::foo] [] 1))"
+$ bb -Sdeps '{:deps {slingshot/slingshot {:mvn/version "0.12.2"}}}' -e "(require '[slingshot.slingshot :as s]) (s/try+ (s/throw+ {:type ::foo}) (catch [:type ::foo] [] 1))"
 1
 ```
 
@@ -634,8 +617,7 @@ babashka. This may be fixed later if this turns out to be really useful.
 Cross-platform (JVM and JS atm.) edn data structure hashing for Clojure.
 
 ``` clojure
-$ export BABASHKA_CLASSPATH=$(clojure -Spath -Sdeps '{:deps {io.replikativ/hasch {:mvn/version "0.3.7"}}}')
-$ bb -e "(use 'hasch.core) (edn-hash (range 100))"
+$ bb -Sdeps '{:deps {io.replikativ/hasch {:mvn/version "0.3.94"}}}' -e "(use 'hasch.core) (edn-hash (range 100))"
 (168 252 48 247 180 148 51 182 108 76 20 251 155 187 66 8 124 123 103 28 250 151 26 139 10 216 119 168 101 123 130 225 66 168 48 63 53 99 25 117 173 29 198 229 101 196 162 30 23 145 7 166 232 193 57 239 226 238 240 41 254 78 135 122)
 ```
 
@@ -686,7 +668,7 @@ Example:
             [clojure.pprint :refer [pprint]])
   (:import (java.io StringReader)))
 
-(deps/add-deps '{:deps {clj-commons/multigrep {:mvn/version "0.5.0"}}})
+(deps/add-deps '{:deps {clj-commons/multigrep {:mvn/version "1.0.128"}}})
 
 (require '[multigrep.core :as grep])
 
@@ -731,7 +713,7 @@ Example partially borrowed from [minimallist's cljdoc](https://cljdoc.org/d/mini
 
 
 (add-deps '{:deps {minimallist/minimallist {:git/url "https://github.com/green-coder/minimallist"
-                                            :sha     "b373bb18b8868526243735c760bdc67a88dd1e9a"}}})
+                                            :git/sha "f10ebbd3c2b93e7579295618a7ed1e870c489bc4"}}})
 
 (require '[minimallist.core :as m])
 (require '[minimallist.helper :as h])
@@ -769,7 +751,7 @@ Example:
 
 (require '[babashka.deps :as deps])
 
-(deps/add-deps '{:deps {org.clojars.lispyclouds/contajners {:mvn/version "0.0.6"}}})
+(deps/add-deps '{:deps {org.clojars.lispyclouds/contajners {:mvn/version "1.0.9"}}})
 
 (require '[contajners.core :as c])
 
