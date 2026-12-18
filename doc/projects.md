@@ -129,9 +129,7 @@ instrumentation! Its readme also contains instructions on how to use
 Example:
 
 ``` shell
-$ export BABASHKA_CLASSPATH="$(clojure -Sdeps '{:deps {org.clj-commons/clj-http-lite {:mvn/version "0.4.392"}}}' -Spath)"
-
-$ bb "(require '[clj-http.lite.client :as client]) (:status (client/get \"https://www.clojure.org\"))"
+$ bb -Sdeps '{:deps {org.clj-commons/clj-http-lite {:mvn/version "0.4.392"}}}' "(require '[clj-http.lite.client :as client]) (:status (client/get \"https://www.clojure.org\"))"
 200
 ```
 
@@ -145,9 +143,7 @@ An babashka-compatible implementation of `clojure.spec.alpha`. See
 This library checks if no assertions have been made in a test:
 
 ``` shell
-$ export BABASHKA_CLASSPATH=$(clojure -Spath -Sdeps '{:deps {borkdude/missing.test.assertions {:git/url "https://github.com/borkdude/missing.test.assertions" :sha "603cb01bee72fb17addacc53c34c85612684ad70"}}}')
-
-$ lein bb "(require '[missing.test.assertions] '[clojure.test :as t]) (t/deftest foo) (t/run-tests)"
+$ bb -Sdeps '{:deps {borkdude/missing.test.assertions {:git/url "https://github.com/borkdude/missing.test.assertions" :git/sha "603cb01bee72fb17addacc53c34c85612684ad70"}}}' "(require '[missing.test.assertions] '[clojure.test :as t]) (t/deftest foo) (t/run-tests)"
 
 Testing user
 WARNING: no assertions made in test foo
@@ -162,9 +158,7 @@ Ran 1 tests containing 0 assertions.
 Example:
 
 ``` shell
-$ export BABASHKA_CLASSPATH=$(clojure -Spath -Sdeps '{:deps {medley/medley {:mvn/version "1.3.0"}}}')
-
-$ bb -e "(require '[medley.core :as m]) (m/index-by :id [{:id 1} {:id 2}])"
+$ bb -Sdeps '{:deps {medley/medley {:mvn/version "1.3.0"}}}' -e "(require '[medley.core :as m]) (m/index-by :id [{:id 1} {:id 2}])"
 {1 {:id 1}, 2 {:id 2}}
 ```
 
@@ -181,9 +175,7 @@ Latest coordinates checked with with bb:
 Example:
 
 ``` shell
-$ export BABASHKA_CLASSPATH="$(clojure -Sdeps '{:deps {limit-break {:git/url "https://github.com/technomancy/limit-break" :sha "050fcfa0ea29fe3340927533a6fa6fffe23bfc2f" :deps/manifest :deps}}}' -Spath)"
-
-$ bb "(require '[limit.break :as lb]) (let [x 1] (lb/break))"
+$ bb -Sdeps '{:deps {limit-break/limit-break {:git/url "https://github.com/technomancy/limit-break" :git/sha "050fcfa0ea29fe3340927533a6fa6fffe23bfc2f" :deps/manifest :deps}}}' "(require '[limit.break :as lb]) (let [x 1] (lb/break))"
 Babashka v0.0.49 REPL.
 Use :repl/quit or :repl/exit to quit the REPL.
 Clojure rocks, Bash reaches.
@@ -199,9 +191,7 @@ with `clojure.data.csv`, but in case you need this other library, this is how
 you can use it:
 
 ``` shell
-export BABASHKA_CLASSPATH="$(clojure -Sdeps '{:deps {clojure-csv {:mvn/version "RELEASE"}}}' -Spath)"
-
-./bb -e "
+bb -Sdeps '{:deps {clojure-csv/clojure-csv {:mvn/version "RELEASE"}}}' -e "
 (require '[clojure-csv.core :as csv])
 (csv/write-csv (csv/parse-csv \"a,b,c\n1,2,3\"))
 "
@@ -212,9 +202,7 @@ export BABASHKA_CLASSPATH="$(clojure -Sdeps '{:deps {clojure-csv {:mvn/version "
 Example:
 
 ``` shell
-$ export BABASHKA_CLASSPATH=$(clojure -Spath -Sdeps '{:deps {lambdaisland/regal {:mvn/version "0.0.143"}}}')
-
-$ bb -e "(require '[lambdaisland.regal :as regal]) (regal/regex [:* \"ab\"])"
+$ bb -Sdeps '{:deps {lambdaisland/regal {:mvn/version "0.0.143"}}}' -e "(require '[lambdaisland.regal :as regal]) (regal/regex [:* \"ab\"])"
 #"(?:\Qab\E)*"
 ```
 
@@ -248,7 +236,7 @@ values. Tested with version `1.2.0`.
 ### [clojure.math.combinatorics](https://github.com/clojure/math.combinatorics)
 
 ``` clojure
-$ bb --classpath "$(clojure -Spath -Sdeps '{:deps {org.clojure/math.combinatorics {:mvn/version "0.1.6"}}}')" \
+$ bb -Sdeps '{:deps {org.clojure/math.combinatorics {:mvn/version "0.1.6"}}}' \
      -e "(use 'clojure.math.combinatorics) (permutations [:a :b])"
 ((:a :b) (:b :a))
 ```
@@ -258,9 +246,7 @@ $ bb --classpath "$(clojure -Spath -Sdeps '{:deps {org.clojure/math.combinatoric
 Yet another doctest implementation in Clojure.
 
 ``` clojure
-$ export BABASHKA_CLASSPATH=$(clojure -Sdeps '{:deps {testdoc {:mvn/version "1.2.0"}}}' -Spath)
-
-$ bb '(ns foo (:use clojure.test testdoc.core))
+$ bb -Sdeps '{:deps {testdoc/testdoc {:mvn/version "1.2.0"}}}' '(ns foo (:use clojure.test testdoc.core))
 (defn foo "
   => (foo)
   :foox"
@@ -282,8 +268,7 @@ expected: :foox
 Library for printing tables.
 
 ``` clojure
-$ export BABASHKA_CLASSPATH=$(clojure -Spath -Sdeps '{:deps {doric {:mvn/version "0.9.0"}}}')
-$ bb "(use 'doric.core) (println (table [:a :b :c] [{:a 1 :b 2 :c 3} {:a 4 :b 5 :c 6}]))"
+$ bb -Sdeps '{:deps {doric/doric {:mvn/version "0.9.0"}}}' "(use 'doric.core) (println (table [:a :b :c] [{:a 1 :b 2 :c 3} {:a 4 :b 5 :c 6}]))"
 |---+---+---|
 | A | B | C |
 |---+---+---|
@@ -299,8 +284,6 @@ with xml.
 
 Small sample:
 ``` clojure
-$ export BABASHKA_CLASSPATH=$(clojure -Spath -Sdeps '{:deps {org.clojure/data.zip {:mvn/version "1.0.0"}}}')
-
 $ cat data_zip_xml.clj
 (require '[clojure.data.xml :as xml])
 (require '[clojure.zip :as zip])
@@ -315,7 +298,7 @@ $ cat data_zip_xml.clj
   (prn :alice-is-a (xml1-> xml :character [(attr= :name "alice")] (attr :type)))
   (prn :animal-is-called (xml1-> xml :character [(attr= :type "animal")] (attr :name))))
 
-$ bb data_zip_xml.clj
+$ bb -Sdeps '{:deps {org.clojure/data.zip {:mvn/version "1.0.0"}}}' data_zip_xml.clj
 :alice-is-a "person"
 :animal-is-called "march hare"
 ```
@@ -379,8 +362,7 @@ Also see [examples](https://github.com/babashka/babashka/tree/master/examples#po
 Analysis and comparison of artifact version numbers.
 
 ``` clojure
-> export BABASHKA_CLASSPATH=$(clojure -Spath -Sdeps '{:deps {version-clj/version-clj {:mvn/version "0.1.2"}}}')
-> bb --repl
+> bb -Sdeps '{:deps {version-clj/version-clj {:mvn/version "0.1.2"}}}' repl
 ...
 user=> (require '[version-clj.core :as ver])
 nil
@@ -399,7 +381,7 @@ user=> (ver/version-compare "1.0" "1.0.0")
 Pattern matching library:
 
 ``` clojure
-$ rlwrap bb -cp "$(clojure -Spath -Sdeps '{:deps {io.xapix/matchete {:mvn/version "1.2.0"}}}')"
+$ bb -Sdeps '{:deps {io.xapix/matchete {:mvn/version "1.2.0"}}}' repl
 user=> (require '[matchete.core :as mc])
 nil
 user=> (mc/matches '{?k 1} {:x 1 :y 1})"
@@ -620,8 +602,7 @@ Populating Omniconf from env: 1 value(s)
 Enhanced try and throw for Clojure leveraging Clojure's capabilities.
 
 ``` clojure
-$ export BABASHKA_CLASSPATH=$(clojure -Spath -Sdeps '{:deps {slingshot/slingshot {:mvn/version "0.12.2"}}}')
-$ bb -e "(require '[slingshot.slingshot :as s]) (s/try+ (s/throw+ {:type ::foo}) (catch [:type ::foo] [] 1))"
+$ bb -Sdeps '{:deps {slingshot/slingshot {:mvn/version "0.12.2"}}}' -e "(require '[slingshot.slingshot :as s]) (s/try+ (s/throw+ {:type ::foo}) (catch [:type ::foo] [] 1))"
 1
 ```
 
@@ -634,8 +615,7 @@ babashka. This may be fixed later if this turns out to be really useful.
 Cross-platform (JVM and JS atm.) edn data structure hashing for Clojure.
 
 ``` clojure
-$ export BABASHKA_CLASSPATH=$(clojure -Spath -Sdeps '{:deps {io.replikativ/hasch {:mvn/version "0.3.7"}}}')
-$ bb -e "(use 'hasch.core) (edn-hash (range 100))"
+$ bb -Sdeps '{:deps {io.replikativ/hasch {:mvn/version "0.3.7"}}}' -e "(use 'hasch.core) (edn-hash (range 100))"
 (168 252 48 247 180 148 51 182 108 76 20 251 155 187 66 8 124 123 103 28 250 151 26 139 10 216 119 168 101 123 130 225 66 168 48 63 53 99 25 117 173 29 198 229 101 196 162 30 23 145 7 166 232 193 57 239 226 238 240 41 254 78 135 122)
 ```
 
