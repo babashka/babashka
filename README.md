@@ -6,6 +6,10 @@
 [![twitter](https://img.shields.io/badge/twitter-%23babashka-blue)](https://twitter.com/search?q=%23babashka&src=typed_query&f=live)
 [![docs](https://img.shields.io/badge/website-docs-blue)](https://book.babashka.org)
 
+> Life's too short to remember how to write Bash code. I feel liberated.
+>
+> -- [@laheadle](https://github.com/laheadle) on Clojurians Slack
+
 ## Introduction
 
 Babashka is a native Clojure interpreter for scripting with fast startup. Its
