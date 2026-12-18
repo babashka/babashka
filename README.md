@@ -60,9 +60,11 @@ Write a script:
 (require '[babashka.cli :as cli]
          '[babashka.fs :as fs])
 
-(let [{:keys [ext]} (cli/parse-opts *command-line-args* {:spec {:ext {:default "clj"}}})]
-  (doseq [f (fs/glob "." (str "**." ext))]
-    (println (str f))))
+(def opts (cli/parse-opts *command-line-args*
+                          {:spec {:ext {:default "clj"}}}))
+
+(doseq [f (fs/glob "." (str "**." (:ext opts)))]
+  (println (str f)))
 ```
 
 ``` shell
@@ -76,12 +78,11 @@ Add dependencies and tasks in a `bb.edn` next to your scripts:
 
 ``` clojure
 {:deps {medley/medley {:mvn/version "1.4.0"}}
- :tasks {:requires ([babashka.fs :as fs]
-                    [medley.core :as m])
+ :tasks {:requires ([babashka.fs :as fs])
          clean {:doc "Remove build output"
                 :task (fs/delete-tree "target")}
-         ids {:doc "Index maps by id"
-              :task (prn (m/index-by :id [{:id 1} {:id 2}]))}}}
+         lint {:doc "Lint sources"
+               :task (shell "clj-kondo --lint src")}}}
 ```
 
 ``` shell
@@ -89,22 +90,22 @@ $ bb tasks
 The following tasks are available:
 
 clean  Remove build output
-ids    Index maps by id
-$ bb ids
-{1 {:id 1}, 2 {:id 2}}
+lint   Lint sources
 ```
 
-See [tasks](https://book.babashka.org/#tasks) in the babashka book for more.
+Scripts next to this `bb.edn` can require `medley.core`.
+
+See the babashka book on [scripts](https://book.babashka.org/#usage), [dependencies](https://book.babashka.org/#project-setup) and [tasks](https://book.babashka.org/#tasks).
 
 ## Installation
 
-macOS and Linux with Homebrew:
+Install on macOS and Linux with Homebrew:
 
 ``` shell
 brew install borkdude/brew/babashka
 ```
 
-Windows with [scoop](https://scoop.sh/):
+and on Windows with [scoop](https://scoop.sh/):
 
 ``` shell
 scoop bucket add scoop-clojure https://github.com/littleli/scoop-clojure
@@ -112,7 +113,7 @@ scoop bucket add extras
 scoop install babashka
 ```
 
-Any Linux or macOS system with the installer script:
+Mac, Linux and Windows (with Git bash) can also use the installer script:
 
 ``` shell
 bash < <(curl -s https://raw.githubusercontent.com/babashka/babashka/master/install)
@@ -130,10 +131,15 @@ Use these libraries without adding dependencies:
 - Command line arguments: `babashka.cli`
 - HTTP: `babashka.http-client`, `org.httpkit.server`
 - Data formats: JSON, EDN, YAML, CSV, XML, Transit
-- HTML: Jsoup, hiccup, selmer
+- HTML and Markdown: Jsoup, hiccup, selmer, `nextjournal.markdown`
 - C libraries: `babashka.ffi`
+- JDK classes such as `java.time`, `java.net.http` and `java.nio.file`
 - Builds and dependencies: `clojure.tools.build.api`, `clojure.tools.deps`
-- Also: `clojure.core.async`, `clojure.test`, `clojure.spec.alpha`, rewrite-clj, timbre
+- Terminal input and UIs: JLine (`org.jline.*`)
+- Async: `clojure.core.async`
+- Tests and specs: `clojure.test`, `clojure.spec.alpha`
+- Logging: `taoensso.timbre`
+- Reading and rewriting Clojure code: `rewrite-clj.*`
 
 See [built-in namespaces](https://book.babashka.org/#built-in-namespaces) for the full list.
 Add other libraries to `:deps` in `bb.edn`. See [Compatible projects](doc/projects.md) for libraries known to work with babashka.
@@ -146,13 +152,6 @@ general not as performant as executing compiled code. If your script takes more
 than a few seconds to run or has lots of loops, Clojure on the JVM may be a
 better fit as the performance on JVM is going to outweigh its startup time
 penalty.
-
-### Status
-
-Functionality regarding `clojure.core` and `java.lang` can be considered stable
-and is unlikely to change. Changes may happen in other parts of babashka,
-although we will try our best to prevent them. Always check the release notes or
-[CHANGELOG.md](CHANGELOG.md) before upgrading.
 
 ### Differences with Clojure
 
@@ -201,10 +200,6 @@ Differences with Clojure:
 - [News](doc/news.md) and [articles, podcasts and videos](doc/articles.md).
 - Try babashka online with Nextjournal's [notebook
   environment](http://nextjournal.com/try/babashka?cm6=1).
-
-To get an overview of babashka, you can watch this talk ([slides](https://speakerdeck.com/borkdude/babashka-and-the-small-clojure-interpreter-at-clojured-2020)):
-
-[![Babashka at ClojureD 2020](https://img.youtube.com/vi/Nw8aN-nrdEk/0.jpg)](https://www.youtube.com/watch?v=Nw8aN-nrdEk)
 
 ### Agent skills
 
@@ -282,10 +277,9 @@ binary, these evaluation criteria are considered:
 - Adding the library or class would make babashka more compatible with Clojure
   libraries relevant to scripting.
 - The library cannot be interpreted by with babashka using `--classpath`.
-- The functionality can't be met by shelling out to another CLI or can't be
-  written as a small layer over an existing CLI (like `babashka.curl`) instead.
-- The library cannot be implemented as a
-  [pod](https://github.com/babashka/babashka.pods).
+- The functionality can't be met by shelling out to another CLI.
+- The library cannot be built on [`babashka.ffi`](doc/ffi.md) or implemented as a
+  [pod](https://github.com/babashka/pods).
 
 If not all of the criteria are met, but adding a feature is still useful to a
 particular company or niche, adding it behind a feature flag is still a
