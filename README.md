@@ -253,13 +253,14 @@ Together](https://www.clojuriststogether.org/).
 
 <summary>Top sponsors</summary>
 
-- [Clojurists Together](https://clojuriststogether.org/)
 - [Roam Research](https://roamresearch.com/)
 - [Nextjournal](https://nextjournal.com/)
-- [Toyokumo](https://toyokumo.co.jp/)
-- [Cognitect](https://www.cognitect.com/)
-- [Kepler16](https://kepler16.com/)
-- [Adgoji](https://www.adgoji.com/)
+- [Clojurists Together](https://www.clojuriststogether.org/)
+- [Nubank](https://nubank.com.br/)
+- [Health Samurai](https://www.health-samurai.io/)
+- [Singlewire Software](https://www.singlewire.com/)
+- [Biotz](https://www.biotz.io/)
+- [Multiply](https://multiply.co/)
 
 </details>
 
