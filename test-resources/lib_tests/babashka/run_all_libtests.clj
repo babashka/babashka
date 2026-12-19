@@ -84,6 +84,10 @@
                                                               :flaky))
                                              not))
               (let [m (apply t/run-tests [n])]
+                (when (and (windows?) (= "native" (System/getenv "BABASHKA_TEST_ENV")))
+                  (println "ENV-PROBE" n
+                           (:out (sh (str (fs/file (System/getProperty "user.dir") "bb.exe"))
+                                     "-e" "(prn (into (sorted-map) (filter #(clojure.string/starts-with? (key %) \"=\")) (System/getenv)))"))))
                 (swap! status (fn [status]
                                 (merge-with + status (dissoc m :type))))))))))))
 
