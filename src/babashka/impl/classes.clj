@@ -615,6 +615,7 @@
                 java.nio.file.attribute.UserPrincipal])
           java.security.DigestInputStream
           java.security.DigestOutputStream
+          java.security.Key
           java.security.KeyFactory
           java.security.KeyPairGenerator
           java.security.KeyPair
