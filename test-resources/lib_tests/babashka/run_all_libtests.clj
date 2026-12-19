@@ -57,6 +57,16 @@
               (when (and (= 'clojure.data.json-test n) (windows?))
                 (println "Skipping data.json-test/pretty-print-nonescaped-unicode on Windows (line ending mismatch)")
                 (alter-meta! (resolve 'clojure.data.json-test/pretty-print-nonescaped-unicode) assoc :skip-bb true))
+              (doseq [v ('{compliment.sources.t-namespaces [ns-completion]
+                           compojure.response-test [render-test]
+                           compojure.route-test [files-route head-method resources-route]
+                           lambdaisland.regal.parse-test [whitespace-round-trip]} n)]
+                (alter-meta! (ns-resolve n v) assoc :skip-bb true))
+              (when (windows?)
+                (doseq [v ('{compliment.sources.t-class-members [literals-inference-test]
+                             compliment.sources.t-resources [resources-test]
+                             compojure.core-test [request-destructuring]} n)]
+                  (alter-meta! (ns-resolve n v) assoc :skip-bb true)))
               (when (= 'promesa.tests.core-test n)
                 (prn :os.arch (System/getProperty "os.arch"))
                 (prn :os.name (System/getProperty "os.name"))

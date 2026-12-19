@@ -210,7 +210,18 @@
                                               :git/sha "9b8f3a49cfc2f5a46375d59b9b341162d91d2226"
                                               :deps/root "cloverage"}
                          io.github.nextjournal/clerk {:git/url "https://github.com/nextjournal/clerk"
-                                                      :git/sha "5f8a7ce2827ad61f520dea1f6f5e9cc779d11305"}}
+                                                      :git/sha "5f8a7ce2827ad61f520dea1f6f5e9cc779d11305"}
+                         instaparse/instaparse {:mvn/version "1.5.2"}
+                         compojure/compojure {:mvn/version "1.8.0"}
+                         ring/ring-mock {:mvn/version "0.4.0"}
+                         dev.weavejester/cljfmt {:git/url "https://github.com/weavejester/cljfmt"
+                                                 :git/sha "f9d4cfda9d3ee142a6d522abbf9b0e03a92d0046"}
+                         juji/editscript {:git/url "https://github.com/juji-io/editscript"
+                                          :git/sha "0692e0e7c32b6202af8d5353fecd56ac2a9af95c"}
+                         town.lilac/flex {:git/url "https://github.com/lilactown/flex"
+                                          :git/sha "154731687a25a50b5b1348f8f960008a1ea7ad6f"}
+                         compliment/compliment {:git/url "https://github.com/alexander-yakushev/compliment"
+                                                :git/sha "0e91b43a0b686ebaf03504a8d597bbf135c79b0c"}}
             :classpath-overrides {org.clojure/clojure nil
                                   org.clojure/spec.alpha nil}}
            :clj-nvd
