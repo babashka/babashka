@@ -28,10 +28,11 @@ A preview of the next release can be installed from
 
 ### News
 
-- [instaparse](https://github.com/Engelberg/instaparse) 1.5.2 is bb-compatible, and with it [compojure](https://github.com/weavejester/compojure) 1.8.0
-- [babashka.sqlite](https://github.com/babashka/babashka.sqlite): SQLite from babashka and JVM Clojure through `babashka.ffi`
-- [ol.vips](https://docs.outskirtslabs.com/ol.vips/next/babashka): image processing with libvips that works with babashka
-- [2026 year in review](https://dev.to/hlship/2026-year-in-review-3abi) by Howard Lewis Ship
+- [Instaparse](https://github.com/Engelberg/instaparse) 1.5.2 is now bb-compatible, and with it [compojure](https://github.com/weavejester/compojure) 1.8.0
+- The first Clojars release of [babashka.sqlite](https://github.com/babashka/babashka.sqlite): use SQLite from babashka and JVM Clojure through `babashka.ffi`
+- The first Clojars release of [babashka/filewatcher](https://github.com/babashka/filewatcher): watch files for changes from babashka and JVM Clojure through `babashka.ffi`
+- Exciting new bb-compatible library [ol.vips](https://docs.outskirtslabs.com/ol.vips/next/babashka) for image processing with libvips
+- Howard Lewis Ship gave a great testimonial for bb in his [2026 year in review](https://dev.to/hlship/2026-year-in-review-3abi)
 
 ## 1.13.232 (2026-12-16)
 

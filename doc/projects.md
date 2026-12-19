@@ -84,6 +84,7 @@ The following libraries and projects are known to work with babashka.
     - [rephrase](#rephrase)
     - [ol.vips](#olvips)
     - [babashka.sqlite](#babashkasqlite)
+    - [babashka/filewatcher](#babashkafilewatcher)
   - [Pods](#pods)
   - [Projects](#projects-1)
     - [babashka-test-action](#babashka-test-action)
@@ -903,6 +904,10 @@ Image processing with libvips.
 ### [babashka.sqlite](https://github.com/babashka/babashka.sqlite)
 
 SQLite through babashka.ffi.
+
+### [babashka/filewatcher](https://github.com/babashka/filewatcher)
+
+Watch files for changes through babashka.ffi.
 
 ## Pods
 
