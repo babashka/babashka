@@ -68,6 +68,22 @@ The following libraries and projects are known to work with babashka.
     - [Sluj](#sluj)
     - [malli-cli](#malli-cli)
     - [porter](#porter)
+    - [instaparse](#instaparse)
+    - [compojure](#compojure)
+    - [cljfmt](#cljfmt)
+    - [editscript](#editscript)
+    - [flex](#flex)
+    - [compliment](#compliment)
+    - [core.cache](#corecache)
+    - [linked](#linked)
+    - [riddley](#riddley)
+    - [cloverage](#cloverage)
+    - [rebel-readline](#rebel-readline)
+    - [charm.clj](#charmclj)
+    - [hato](#hato)
+    - [rephrase](#rephrase)
+    - [ol.vips](#olvips)
+    - [babashka.sqlite](#babashkasqlite)
   - [Pods](#pods)
   - [Projects](#projects-1)
     - [babashka-test-action](#babashka-test-action)
@@ -823,6 +839,70 @@ Configuration and CLI powertool with `metosin/malli`.
 ### [porter](https://github.com/emil0r/porter)
 
 A small library/CLI tool for generating config files.
+
+### [instaparse](https://github.com/Engelberg/instaparse)
+
+Parsers from context-free grammars. Compatible since instaparse 1.5.2.
+
+### [compojure](https://github.com/weavejester/compojure)
+
+Routing library for Ring. Compatible since compojure 1.8.0 and instaparse 1.5.2.
+
+### [cljfmt](https://github.com/weavejester/cljfmt)
+
+A tool for formatting Clojure code.
+
+### [editscript](https://github.com/juji-io/editscript)
+
+Diff and patch Clojure data structures.
+
+### [flex](https://github.com/lilactown/flex)
+
+Reactive signals for Clojure(Script).
+
+### [compliment](https://github.com/alexander-yakushev/compliment)
+
+Clojure completion library.
+
+### [core.cache](https://github.com/clojure/core.cache)
+
+Caching library implementing various cache strategies.
+
+### [linked](https://github.com/frankiesardo/linked)
+
+Maps and sets that preserve insertion order.
+
+### [riddley](https://github.com/clj-commons/riddley)
+
+Code walking with macroexpansion.
+
+### [cloverage](https://github.com/cloverage/cloverage)
+
+Clojure test coverage tool.
+
+### [rebel-readline](https://github.com/bhauman/rebel-readline)
+
+Terminal readline library for Clojure dialects.
+
+### [charm.clj](https://github.com/TimoKramer/charm.clj)
+
+TUI library inspired by Bubble Tea.
+
+### [hato](https://github.com/gnarroway/hato)
+
+HTTP client wrapping the JDK HttpClient.
+
+### [rephrase](https://github.com/seancorfield/rephrase)
+
+Rephrase exceptions to be more beginner-friendly.
+
+### [ol.vips](https://docs.outskirtslabs.com/ol.vips/next/babashka)
+
+Image processing with libvips.
+
+### [babashka.sqlite](https://github.com/babashka/babashka.sqlite)
+
+SQLite through babashka.ffi.
 
 ## Pods
 
