@@ -24,6 +24,7 @@ A preview of the next release can be installed from
 - Bump `process` to `0.6.27`
 - Fix calling methods on the `JarURLConnection`, `JarFile` and `JarEntry` of a `jar:` URL
 - Add `java.security.Key`
+- Speed up positional record construction, about 4.9x ([babashka/sci#1182](https://github.com/babashka/sci/pull/1182))
 
 ## 1.13.232 (2026-12-16)
 
