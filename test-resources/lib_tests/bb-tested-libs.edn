@@ -39,9 +39,9 @@
  ;; BB-TEST-PATCH: Deleted cljs-test-opts.edn
  henryw374/cljc.java-time {:git-sha "b9da12ea25e80a0e284a5bffd88ebcbf18fc3bf7", :git-url "https://github.com/henryw374/cljc.java-time", :test-namespaces (cljc.java-time-test)}
  org.babashka/spec.alpha {:git-sha "6c4aed643daaf55c6f898d4915275704db683aa2", :git-url "https://github.com/babashka/spec.alpha", :test-namespaces (clojure.test-clojure.instr clojure.test-clojure.spec)}
- ;; BB-TEST-PATCH: Don't have 4 tests namespaces because they depend on
- ;; additional libs that aren't bb compatible e.g. instaparse and malli
- lambdaisland/regal {:git-sha "d13f26dfdf37186ee86016ed144fc823c5b24c11", :git-url "https://github.com/lambdaisland/regal", :test-namespaces (lambdaisland.regal.test-util lambdaisland.regal-test)}
+ ;; BB-TEST-PATCH: Don't have 3 tests namespaces because they depend on
+ ;; additional libs that aren't bb compatible e.g. malli
+ lambdaisland/regal {:git-sha "d13f26dfdf37186ee86016ed144fc823c5b24c11", :git-url "https://github.com/lambdaisland/regal", :test-namespaces (lambdaisland.regal.test-util lambdaisland.regal-test lambdaisland.regal.parse-test)}
  medley/medley {:git-sha "d723afcb18e1fae27f3b68a25c7a151569159a9e", :git-url "https://github.com/weavejester/medley", :test-namespaces (medley.core-test)}
  clj-commons/clj-yaml {:git-sha "9c2d602ec6ab33da061575f52e3de1aff41f67f5", :git-url "https://github.com/clj-commons/clj-yaml", :test-namespaces (clj-yaml.core-test)}
  org.clojure/data.csv {:git-sha "aa9b3bdd3a1d3f6a7fe12eaab76b45ef3f197ad5", :git-url "https://github.com/clojure/data.csv", :test-namespaces (clojure.data.csv-test)}
@@ -284,4 +284,61 @@ org.clojure/core.cache {:git-url "https://github.com/clojure/core.cache"
                               :test-namespaces []
                               :manually-added true}
  io.github.clojure/tools.build {:git-url "https://github.com/clojure/tools.build", :test-namespaces (clojure.tools.build.tasks.test-delete clojure.tools.build.tasks.test-javac clojure.tools.build.tasks.test-write-file clojure.tools.build.tasks.test-process clojure.tools.build.tasks.test-zip clojure.tools.build.tasks.test-jar clojure.tools.build.tasks.test-compile-clj clojure.tools.build.tasks.test-uber clojure.tools.build.tasks.test-basis clojure.tools.build.tasks.test-pom clojure.tools.build.tasks.test-install clojure.tools.build.tasks.test-copy clojure.tools.build.test-project-root clojure.tools.build.test-util), :branch "v0.10.14", :test-directories ("src/test/clojure"), :test-paths ["src/test/clojure"], :git-sha "1176afd38dc39cb1880bd990d85718d4a61e194d"}
- cider/orchard {:git-sha "3e65a83d00083c5380dcf5c4e9b5c4178a61bdc8", :git-url "https://github.com/clojure-emacs/orchard", :test-namespaces (orchard.inspect-test orchard.print-test orchard.pp-test orchard.inspect.analytics-test)}}
+ cider/orchard {:git-sha "3e65a83d00083c5380dcf5c4e9b5c4178a61bdc8", :git-url "https://github.com/clojure-emacs/orchard", :test-namespaces (orchard.inspect-test orchard.print-test orchard.pp-test orchard.inspect.analytics-test)}
+ ;; BB-TEST-PATCH: abnf-test and defparser-test excluded (grammar files are read by relative path)
+ instaparse/instaparse {:git-url "https://github.com/Engelberg/instaparse"
+                        :git-sha "cdc5c892a96588389a16e20e79d858a47cb74ef8"
+                        :test-paths ["test"]
+                        :test-namespaces [instaparse.auto-flatten-seq-test
+                                          instaparse.core-test
+                                          instaparse.failure-test
+                                          instaparse.grammars
+                                          instaparse.namespaced-nts-test
+                                          instaparse.repeat-test]}
+ ;; BB-TEST-PATCH: tests reading files by relative path are marked :skip-bb in run_all_libtests.clj
+ compojure/compojure {:git-url "https://github.com/weavejester/compojure"
+                      :git-sha "fe33b3c7e8a1720101be60a88a66f05363e14869"
+                      :test-paths ["test"]
+                      :test-namespaces [compojure.coercions-test
+                                        compojure.core-test
+                                        compojure.middleware-test
+                                        compojure.response-test
+                                        compojure.route-test]}
+ dev.weavejester/cljfmt {:git-url "https://github.com/weavejester/cljfmt"
+                         :git-sha "f9d4cfda9d3ee142a6d522abbf9b0e03a92d0046"
+                         :test-paths ["cljfmt/test"]
+                         :test-namespaces [cljfmt.config-test
+                                           cljfmt.core-test]}
+ ;; BB-TEST-PATCH: core-test excluded (data files are read by relative path)
+ juji/editscript {:git-url "https://github.com/juji-io/editscript"
+                  :git-sha "0692e0e7c32b6202af8d5353fecd56ac2a9af95c"
+                  :test-paths ["test"]
+                  :test-namespaces [editscript.correctness-test
+                                    editscript.edit-test
+                                    editscript.patch-test
+                                    editscript.diff.a-star-test
+                                    editscript.diff.quick-test
+                                    editscript.util.index-test
+                                    editscript.util.pairing-test]}
+ town.lilac/flex {:git-url "https://github.com/lilactown/flex"
+                  :git-sha "154731687a25a50b5b1348f8f960008a1ea7ad6f"
+                  :test-paths ["test"]
+                  :test-namespaces [town.lilac.flex-test
+                                    town.lilac.flex.memo-test
+                                    town.lilac.flex.xform-test]}
+ ;; BB-TEST-PATCH: t-classes excluded, as in upstream bb.edn. ns-completion is
+ ;; marked :skip-bb in run_all_libtests.clj (it scans the classpath)
+ compliment/compliment {:git-url "https://github.com/alexander-yakushev/compliment"
+                        :git-sha "0e91b43a0b686ebaf03504a8d597bbf135c79b0c"
+                        :test-paths ["test"]
+                        :test-namespaces [compliment.t-context
+                                          compliment.t-core
+                                          compliment.t-utils
+                                          compliment.sources.t-class-members
+                                          compliment.sources.t-data-readers
+                                          compliment.sources.t-keywords
+                                          compliment.sources.t-local-bindings
+                                          compliment.sources.t-namespaces
+                                          compliment.sources.t-resources
+                                          compliment.sources.t-special-forms
+                                          compliment.sources.t-vars]}}
