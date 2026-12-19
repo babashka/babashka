@@ -22,6 +22,13 @@
   (is (= "8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4" (bb (list 'do (signature "SHA-256") '(signature "hi")))))
   (is (= "035afb1672de25549287fa4f6c108c1269c2a1d2390bf069520a95d1fec25e85" (bb (list 'do (signature "SHA-256") '(signature "654321f5fab07590a9e77e19ac4ccf53c8ab05f232b197432b62f2ec0677651bfc4c04"))))))
 
+(deftest java-security-key-test
+  (test/testing "a generated EC public key is an instance of java.security.Key"
+    (is (true? (bb '(let [kpg (doto (java.security.KeyPairGenerator/getInstance "EC")
+                                (.initialize 256))
+                          k (.getPublic (.generateKeyPair kpg))]
+                      (instance? java.security.Key k)))))))
+
 (deftest embedded-trust-store-test
   (when test-utils/native?
     (let [fingerprints
