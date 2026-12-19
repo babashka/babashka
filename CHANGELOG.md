@@ -22,6 +22,7 @@ A preview of the next release can be installed from
 - Do not send the proxy password to an `http://` repository that answers HTTP 401
 - Fix `instance?` with an imported `clojure.core.async.impl.protocols.ReadPort`, which returned `false` for every channel
 - Bump `process` to `0.6.27`
+- Fix calling methods on the `JarURLConnection`, `JarFile` and `JarEntry` of a `jar:` URL
 - Add `java.security.Key`
 
 ## 1.13.232 (2026-12-16)

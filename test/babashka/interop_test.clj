@@ -568,3 +568,12 @@
     (is (= [[127 0 0 1] 16]
            (bb nil "[(vec (.getAddress (java.net.InetAddress/getByName \"127.0.0.1\")))
                      (count (.getAddress (java.net.InetAddress/getByName \"::1\")))]")))))
+
+(deftest jar-url-connection-test
+  (testing "the JarFile of a jar: URL connection returns a directory entry"
+    (is (true? (bb nil "(let [jar (babashka.fs/file (babashka.fs/create-temp-file {:suffix \".jar\"}))]
+                          (with-open [out (java.util.jar.JarOutputStream. (java.io.FileOutputStream. jar))]
+                            (.putNextEntry out (java.util.jar.JarEntry. \"dir/\"))
+                            (.putNextEntry out (java.util.jar.JarEntry. \"dir/a.txt\")))
+                          (let [conn (.openConnection (java.net.URL. (str \"jar:\" (.toURI jar) \"!/dir/a.txt\")))]
+                            (.isDirectory (.getEntry (.getJarFile conn) \"dir/\"))))")))))
