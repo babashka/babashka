@@ -1026,6 +1026,12 @@
                                    java.security.MessageDigest
                                    (instance? java.util.Calendar v)
                                    java.util.Calendar
+                                   (instance? java.net.JarURLConnection v)
+                                   java.net.JarURLConnection
+                                   (instance? java.util.jar.JarFile v)
+                                   java.util.jar.JarFile
+                                   (instance? java.util.jar.JarEntry v)
+                                   java.util.jar.JarEntry
                                    ;; streams
                                    (instance? java.io.InputStream v)
                                    java.io.InputStream
