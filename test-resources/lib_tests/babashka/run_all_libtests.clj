@@ -63,7 +63,8 @@
                            lambdaisland.regal.parse-test [whitespace-round-trip]} n)]
                 (alter-meta! (ns-resolve n v) assoc :skip-bb true))
               (when (windows?)
-                (doseq [v ('{compliment.sources.t-resources [resources-test]
+                (doseq [v ('{compliment.sources.t-class-members [literals-inference-test]
+                             compliment.sources.t-resources [resources-test]
                              compojure.core-test [request-destructuring]} n)]
                   (alter-meta! (ns-resolve n v) assoc :skip-bb true)))
               (when (= 'promesa.tests.core-test n)

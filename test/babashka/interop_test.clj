@@ -577,19 +577,3 @@
                             (.putNextEntry out (java.util.jar.JarEntry. \"dir/a.txt\")))
                           (let [conn (.openConnection (java.net.URL. (str \"jar:\" (.toURI jar) \"!/dir/a.txt\")))]
                             (.isDirectory (.getEntry (.getJarFile conn) \"dir/\"))))")))))
-
-(deftest persistent-vector-methods-test
-  (testing "methods declared on PersistentVector are callable with interop"
-    (is (= [[1 2] 2 2 [1 2 3] [3 2] true]
-           (bb nil (pr-str '[(vec (.seq [1 2]))
-                             (.nth [1 2] 1)
-                             (.count [1 2])
-                             (.cons [1 2] 3)
-                             (.assocN [1 2] 0 3)
-                             (some? (.spliterator [1 2]))])))))
-  (testing "getMethods of PersistentVector includes seq and spliterator"
-    (is (= #{"seq" "spliterator"}
-           (bb nil (pr-str '(->> (.getMethods clojure.lang.PersistentVector)
-                                 (map #(.getName %))
-                                 (filter #{"seq" "spliterator"})
-                                 set)))))))

@@ -871,8 +871,7 @@
                    clojure.lang.LineNumberingPushbackReader
                    java.io.EOFException
                    java.lang.ThreadDeath]
-    :methods [borkdude.graal.LockFix ;; support for locking
-              clojure.lang.PersistentVector]
+    :methods [borkdude.graal.LockFix] ;; support for locking
 
     :fields [clojure.lang.PersistentQueue
              ~@(when features/postgresql? '[org.postgresql.PGProperty])
