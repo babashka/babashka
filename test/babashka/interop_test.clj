@@ -577,3 +577,19 @@
                             (.putNextEntry out (java.util.jar.JarEntry. \"dir/a.txt\")))
                           (let [conn (.openConnection (java.net.URL. (str \"jar:\" (.toURI jar) \"!/dir/a.txt\")))]
                             (.isDirectory (.getEntry (.getJarFile conn) \"dir/\"))))")))))
+
+(defn- during-gc [ms form]
+  `(let [deadline# (+ (System/currentTimeMillis) ~ms)
+         gc# (future (while (< (System/currentTimeMillis) deadline#)
+                       (System/gc)
+                       (Thread/sleep 1)))]
+     (while (< (System/currentTimeMillis) deadline#)
+       ~form)
+     @gc#
+     :done))
+
+(deftest cbrt-during-gc-test
+  (testing "clojure.math/cbrt completes while another thread runs System/gc"
+    (is (= :done (bb nil (pr-str (during-gc 2000 '(clojure.math/cbrt 0.5)))))))
+  (testing "Colors/roundRgbColor completes while another thread runs System/gc"
+    (is (= :done (bb nil (pr-str (during-gc 1000 '(org.jline.utils.Colors/roundRgbColor 214 137 255 256))))))))

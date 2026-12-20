@@ -12,6 +12,7 @@ A preview of the next release can be installed from
 <!-- - [ ] check for new releases of the artifacts in script/vendored.edn -->
 <!-- - [ ] bump each with bb script/vendor_bundled_sources.clj <lib> <version> -->
 <!-- - [ ] check that the MIMA version tools.deps depends on still uses Maven 3.9.16 and resolver 1.9.27 -->
+<!-- - [ ] after a GraalVM bump: check if -H:DisableIntrinsics=Math.cbrt in native-image.properties can go (#2334) -->
 
 ## Unreleased
 
@@ -25,6 +26,7 @@ A preview of the next release can be installed from
 - Fix calling methods on the `JarURLConnection`, `JarFile` and `JarEntry` of a `jar:` URL
 - Add `java.security.Key`
 - Speed up positional record construction, about 4.9x ([babashka/sci#1182](https://github.com/babashka/sci/pull/1182))
+- [#2334](https://github.com/babashka/babashka/issues/2334): fix `Fatal error: No reference map information found` on amd64 when a GC runs during `clojure.math/cbrt` or jline `Colors`
 
 ### News
 
