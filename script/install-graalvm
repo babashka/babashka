@@ -4,6 +4,7 @@ set -euo pipefail
 
 INSTALL_DIR="${1:-$HOME}"
 
+# On a bump: check if -H:DisableIntrinsics=Math.cbrt in native-image.properties can go, see https://github.com/babashka/babashka/issues/2334
 GRAALVM_VERSION="${GRAALVM_VERSION:-25.0.4}"
 
 # the download URL is grouped by feature version, e.g. 25 for 25.0.4

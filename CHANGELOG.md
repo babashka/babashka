@@ -12,6 +12,7 @@ A preview of the next release can be installed from
 <!-- - [ ] check for new releases of the artifacts in script/vendored.edn -->
 <!-- - [ ] bump each with bb script/vendor_bundled_sources.clj <lib> <version> -->
 <!-- - [ ] check that the MIMA version tools.deps depends on still uses Maven 3.9.16 and resolver 1.9.27 -->
+<!-- - [ ] after a GraalVM bump: check if -H:DisableIntrinsics=Math.cbrt in native-image.properties can go (#2334) -->
 
 ## Unreleased
 
