@@ -2,7 +2,7 @@
  :deps {borkdude/gh-release-artifact
         #_{:local/root "../gh-release-artifact"}
         {:git/url "https://github.com/borkdude/gh-release-artifact"
-         :git/sha "fee2e5094e647eb8524bd00c721bb728e72669a4"}}
+         :git/sha "aedce9bf984a57778bd5ff449d6cbdc43c5e8e02"}}
  :tasks {release-artifact babashka.release-artifact/release
          resync {:doc "Re-sync copied upstream files with a newer revision"
                  :exec-fn resync/resync}}}
