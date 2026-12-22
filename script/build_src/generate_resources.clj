@@ -1,5 +1,4 @@
-(ns babashka.impl.generate-resources
-  {:no-doc true}
+(ns generate-resources
   (:require [babashka.fs :as fs]
             [babashka.impl.classes :as classes]
             [clojure.edn :as edn]

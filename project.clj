@@ -131,7 +131,8 @@
                                   "-Dborkdude.dynaload.aot=true"]
                        :main babashka.main
                        :aot [babashka.main]}
-             :reflection {:main babashka.impl.generate-resources/generate-resources}}
+             :reflection {:source-paths ["script/build_src"]
+                          :main generate-resources/generate-resources}}
   :aliases {"bb" ["with-profile" "test"  "run" "-m" "babashka.main"]}
   :deploy-repositories [["clojars" {:url "https://clojars.org/repo"
                                     :username :env/clojars_user
