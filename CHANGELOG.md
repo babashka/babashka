@@ -28,6 +28,11 @@ Thanks to all [sponsors](https://github.com/sponsors/borkdude) who make this wor
 - Fix calling methods on the `JarURLConnection`, `JarFile` and `JarEntry` of a `jar:` URL
 - Add `java.security.Key`
 - Speed up positional record construction, about 4.9x ([babashka/sci#1182](https://github.com/babashka/sci/pull/1182))
+- Speed up entering a `loop`, 2x to 2.5x ([babashka/sci#1183](https://github.com/babashka/sci/pull/1183))
+- Release the head of a lazy seq while a `loop` walks it ([babashka/sci#1183](https://github.com/babashka/sci/pull/1183))
+- Fix `Shutdown in progress` exception when calling `shell`, or `process` and `pipeline` with `:shutdown`, in a JVM shutdown hook ([babashka/process#202](https://github.com/babashka/process/pull/202))
+- Call the `:shutdown` function of a `pipeline` process when the process ends ([babashka/process#202](https://github.com/babashka/process/pull/202))
+- A `babashka.ffi` binding with an atom or var as `:library` uses the new library after the value changes ([babashka/ffi#81](https://github.com/babashka/ffi/pull/81))
 - [#2334](https://github.com/babashka/babashka/issues/2334): fix `Fatal error: No reference map information found` on amd64 when a GC runs during `clojure.math/cbrt` or jline `Colors`
 
 ### News
@@ -37,6 +42,7 @@ Thanks to all [sponsors](https://github.com/sponsors/borkdude) who make this wor
 - The first Clojars release of [babashka/filewatcher](https://github.com/babashka/filewatcher): watch files for changes from babashka and JVM Clojure through `babashka.ffi`
 - Exciting new bb-compatible library [ol.vips](https://docs.outskirtslabs.com/ol.vips/next/babashka) for image processing with libvips
 - Howard Lewis Ship gave a great testimonial for bb in his [2026 year in review](https://dev.to/hlship/2026-year-in-review-3abi)
+- [reitit](https://github.com/metosin/reitit) (`reitit-core` and `reitit-ring` on master) and [dirigo](https://codeberg.org/enqueue/dirigo) are now tested with bb
 
 ## 1.13.232 (2026-12-16)
 
