@@ -10,6 +10,10 @@
    [clojure.string :as str]
    [clojure.test :as t :refer [*report-counters*]]))
 
+;; Windows limits a command line to 32767 characters, so run-in-own-process
+;; passes the classpath in a file.
+(some-> (System/getenv "BABASHKA_LIBTEST_CLASSPATH_FILE") slurp add-classpath)
+
 (def orig-spec-checking-fn @#'st/spec-checking-fn)
 
 #_(defmethod t/report :begin-test-var [m]
@@ -103,11 +107,15 @@
   Returns the status of that run."
   [namespaces]
   (let [status-file (str (fs/create-temp-file))
+        classpath-file (str (fs/create-temp-file))
         bb-cmd (if (native?)
                  [(str (fs/file (System/getProperty "user.dir") "bb"))]
                  ["clojure" "-M:babashka/dev"])]
-    (apply shell {:continue true :extra-env {"BABASHKA_LIBTEST_STATUS_FILE" status-file}}
-           (concat bb-cmd ["-cp" (cp/get-classpath) "-f" "test-resources/lib_tests/babashka/run_all_libtests.clj"]
+    (spit classpath-file (cp/get-classpath))
+    (apply shell {:continue true :extra-env {"BABASHKA_LIBTEST_STATUS_FILE" status-file
+                                             "BABASHKA_LIBTEST_CLASSPATH_FILE" classpath-file
+                                             "BABASHKA_CLASSPATH" ""}}
+           (concat bb-cmd ["-f" "test-resources/lib_tests/babashka/run_all_libtests.clj"]
                    (map str namespaces)))
     (or (edn/read-string (slurp status-file)) {:fail 1})))
 
