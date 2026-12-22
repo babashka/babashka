@@ -1,6 +1,7 @@
 maven-name,git-url
 aero/aero,http://github.com/juxt/aero
 amperity/vault-clj,https://github.com/amperity/vault-clj
+askonomm/ruuter,https://git.nmm.ee/asko/ruuter.git
 aysylu/loom,https://github.com/aysylu/loom
 babashka/babashka.curl,https://github.com/babashka/babashka.curl
 better-cond/better-cond,https://github.com/Engelberg/better-cond
@@ -75,6 +76,7 @@ meander/epsilon,https://github.com/noprompt/meander
 medley/medley,https://github.com/weavejester/medley
 meta-merge/meta-merge,https://github.com/weavejester/meta-merge
 metosin/malli,https://github.com/metosin/malli
+metosin/reitit-core,https://github.com/metosin/reitit
 minimallist/minimallist,https://github.com/green-coder/minimallist
 mvxcvi/arrangement,https://github.com/greglook/clj-arrangement
 net.cgrand/xforms,https://github.com/cgrand/xforms
@@ -84,7 +86,6 @@ org.babashka/spec.alpha,https://github.com/babashka/spec.alpha
 org.clj-commons/clj-http-lite,https://github.com/clj-commons/clj-http-lite
 org.clj-commons/digest,https://github.com/clj-commons/clj-digest
 org.clj-commons/hickory,https://github.com/clj-commons/hickory
-org.clojars.askonomm/ruuter,https://github.com/askonomm/ruuter
 org.clojars.lispyclouds/contajners,https://github.com/lispyclouds/contajners
 org.clojure/algo.monads,https://github.com/clojure/algo.monads
 org.clojure/core.cache,https://github.com/clojure/core.cache
@@ -98,6 +99,7 @@ org.clojure/math.numeric-tower,https://github.com/clojure/math.numeric-tower
 org.clojure/test.check,https://github.com/clojure/test.check
 org.clojure/tools.gitlibs,https://github.com/clojure/tools.gitlibs
 org.clojure/tools.namespace,https://github.com/clojure/tools.namespace
+org.enqueue/dirigo,https://codeberg.org/enqueue/dirigo.git
 postmortem/postmortem,https://github.com/athos/Postmortem
 prismatic/plumbing,https://github.com/plumatic/plumbing
 prismatic/schema,https://github.com/plumatic/schema

@@ -110,7 +110,9 @@
                          amperity/vault-clj {:mvn/version "1.0.4"}
                          java-http-clj/java-http-clj {:mvn/version "0.4.3"}
                          com.stuartsierra/component {:mvn/version "1.0.0"}
-                         org.clojars.askonomm/ruuter {:mvn/version "1.2.2"}
+                         askonomm/ruuter {:git/url "https://git.nmm.ee/asko/ruuter.git"
+                                          :git/sha "263f868cf19e73ccda7cda6b4d4af1d8fe504749"
+                                          :git/tag "v2.1.1"}
                          org.clj-commons/digest {:mvn/version "1.4.100"}
                          hato/hato {:mvn/version "0.8.2"}
                          better-cond/better-cond {:mvn/version "2.1.1"}
@@ -221,7 +223,17 @@
                          town.lilac/flex {:git/url "https://github.com/lilactown/flex"
                                           :git/sha "154731687a25a50b5b1348f8f960008a1ea7ad6f"}
                          compliment/compliment {:git/url "https://github.com/alexander-yakushev/compliment"
-                                                :git/sha "0e91b43a0b686ebaf03504a8d597bbf135c79b0c"}}
+                                                :git/sha "0e91b43a0b686ebaf03504a8d597bbf135c79b0c"}
+                         org.enqueue/dirigo {:git/url "https://codeberg.org/enqueue/dirigo.git"
+                                             :git/sha "20163e8a2e94dc41f006e3820899eb7336eee961"}
+                         metosin/reitit-core {:git/url "https://github.com/metosin/reitit"
+                                              :git/sha "d64885ad9441c0c941ebdcaa12150a748758615c"
+                                              :deps/root "modules/reitit-core"
+                                              :deps/manifest :deps}
+                         metosin/reitit-ring {:git/url "https://github.com/metosin/reitit"
+                                              :git/sha "d64885ad9441c0c941ebdcaa12150a748758615c"
+                                              :deps/root "modules/reitit-ring"
+                                              :deps/manifest :deps}}
             :classpath-overrides {org.clojure/clojure nil
                                   org.clojure/spec.alpha nil}}
            :clj-nvd
