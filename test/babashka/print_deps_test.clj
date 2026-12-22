@@ -3,11 +3,16 @@
             [babashka.fs :as fs]
             [babashka.test-utils :refer [bb]]
             [borkdude.rewrite-edn :as r]
+            [clojure.edn :as edn]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [rewrite-clj.node :as n]
             [sci.core :as sci]))
 
+
+(deftest bundled-deps-file-test
+  (testing "the bundled deps.edn contains only :deps"
+    (is (= [:deps] (keys (edn/read-string (slurp "resources/META-INF/babashka/deps.edn")))))))
 
 (deftest print-deps-test
   (let [deps (bb nil "print-deps" "--format" "deps")]
