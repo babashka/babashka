@@ -17,7 +17,7 @@
  reifyhealth/specmonstah {:git-sha "a2b357009a3aa99a0c2d2361f3bbcd0b0e36505e", :git-url "https://github.com/reifyhealth/specmonstah", :test-namespaces (reifyhealth.specmonstah.spec-gen-test reifyhealth.specmonstah.test-data reifyhealth.specmonstah.core-test), :branch "develop"}
  exoscale/coax {:git-sha "0d4212af7c07e4f05f74186f05df8a97777b43fe", :git-url "https://github.com/exoscale/coax", :test-namespaces (exoscale.coax-test)}
  better-cond/better-cond {:git-sha "4720bd8bcfd1adc1197b8d5f07873bc46008d333", :git-url "https://github.com/Engelberg/better-cond", :test-namespaces (better-cond.core-test)}
- org.clojars.askonomm/ruuter {:git-sha "78659212f95cac827efc816dfbdab8181c25fc3d", :git-url "https://github.com/askonomm/ruuter", :test-namespaces (ruuter.core-test)}
+ askonomm/ruuter {:git-sha "263f868cf19e73ccda7cda6b4d4af1d8fe504749", :git-url "https://git.nmm.ee/asko/ruuter.git", :test-paths ["test"], :test-namespaces (ruuter.core-test)}
  ;; clojure.data.json-gen-test ommitted from test-namespaces b/c it hangs on stest/check
  org.clojure/data.json {:git-sha "1fce9070ee851f49a6c4ce6e1c0bb0db4d7594a0", :git-url "https://github.com/clojure/data.json", :test-paths ["src/test/clojure"], :test-namespaces (clojure.data.json-test clojure.data.json-test-suite-test clojure.data.json-compat-0-1-test)}
  io.replikativ/hasch {:git-sha "04d9c0bd34d86bad79502d8a6963eb2525a22b15", :git-url "https://github.com/replikativ/hasch", :test-namespaces (hasch.test)}
@@ -343,4 +343,23 @@ org.clojure/core.cache {:git-url "https://github.com/clojure/core.cache"
                                           compliment.sources.t-namespaces
                                           compliment.sources.t-resources
                                           compliment.sources.t-special-forms
-                                          compliment.sources.t-vars]}}
+                                          compliment.sources.t-vars]}
+ org.enqueue/dirigo {:git-url "https://codeberg.org/enqueue/dirigo.git"
+                     :git-sha "20163e8a2e94dc41f006e3820899eb7336eee961"
+                     :test-paths ["test"]
+                     :test-namespaces [org.enqueue.dirigo-test]}
+ ;; Isolated because reitit defines records in the user namespace.
+ ;; run_all_libtests.clj skips file-resource-handler-test, which reads files
+ ;; from the working directory.
+ metosin/reitit-core {:git-url "https://github.com/metosin/reitit"
+                      :git-sha "d64885ad9441c0c941ebdcaa12150a748758615c"
+                      :test-paths ["test/cljc" "test/clj"]
+                      :test-namespaces [reitit.core-test
+                                        reitit.impl-test
+                                        reitit.interceptor-test
+                                        reitit.middleware-test
+                                        reitit.ring-test
+                                        reitit.spec-test
+                                        reitit.trie-test
+                                        reitit.walk-test]
+                      :isolated true}}

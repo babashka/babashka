@@ -70,6 +70,8 @@ The following libraries and projects are known to work with babashka.
     - [porter](#porter)
     - [instaparse](#instaparse)
     - [compojure](#compojure)
+    - [reitit](#reitit)
+    - [dirigo](#dirigo)
     - [cljfmt](#cljfmt)
     - [editscript](#editscript)
     - [flex](#flex)
@@ -749,7 +751,7 @@ Example partially borrowed from [minimallist's cljdoc](https://cljdoc.org/d/mini
 ;(tcg/sample (mg/gen (h/fn int?)))
 ```
 
-### [ruuter](https://github.com/askonomm/ruuter)
+### [ruuter](https://git.nmm.ee/asko/ruuter)
 
 A zero-dependency router where each route is a map. Works with the httpkit server built into babashka.
 
@@ -848,6 +850,14 @@ Parsers from context-free grammars. Compatible since instaparse 1.5.2.
 ### [compojure](https://github.com/weavejester/compojure)
 
 Routing library for Ring. Compatible since compojure 1.8.0 and instaparse 1.5.2.
+
+### [reitit](https://github.com/metosin/reitit)
+
+Data-driven router. The `reitit-core` and `reitit-ring` modules on master run in babashka.
+
+### [dirigo](https://codeberg.org/enqueue/dirigo)
+
+Router that compiles a map of routes to a function.
 
 ### [cljfmt](https://github.com/weavejester/cljfmt)
 

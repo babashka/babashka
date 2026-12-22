@@ -60,7 +60,8 @@
               (doseq [v ('{compliment.sources.t-namespaces [ns-completion]
                            compojure.response-test [render-test]
                            compojure.route-test [files-route head-method resources-route]
-                           lambdaisland.regal.parse-test [whitespace-round-trip]} n)]
+                           lambdaisland.regal.parse-test [whitespace-round-trip]
+                           reitit.ring-test [file-resource-handler-test]} n)]
                 (alter-meta! (ns-resolve n v) assoc :skip-bb true))
               (when (windows?)
                 (doseq [v ('{compliment.sources.t-class-members [literals-inference-test]
