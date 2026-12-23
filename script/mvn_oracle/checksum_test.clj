@@ -240,6 +240,20 @@
     (testing "x-goog-meta-checksum-sha1 verifies the file"
       (is (= {:requests ["/b.jar"] :sidecars {".sha1" sha1}}
              (select-keys (fetch-jar {"x-goog-meta-checksum-sha1" sha1} {} :fail) [:requests :sidecars]))))
+    (testing "x-amz-meta-checksum-sha1 and x-amz-meta-checksum-md5 verify the file"
+      (is (= {:requests ["/b.jar"] :sidecars {".sha1" sha1}}
+             (select-keys (fetch-jar {"x-amz-meta-checksum-sha1" sha1} {} :fail) [:requests :sidecars])))
+      (is (= {:requests ["/b.jar"] :sidecars {".md5" md5}}
+             (select-keys (fetch-jar {"x-amz-meta-checksum-md5" md5} {} :fail) [:requests :sidecars]))))
+    (testing ":fail throws for a wrong x-amz-meta-checksum-sha1 or x-amz-meta-checksum-md5"
+      (is (thrown-with-msg? Exception #"expected 1{40} but is"
+                            (fetch-jar {"x-amz-meta-checksum-sha1" ones} {"/b.jar.sha1" sha1} :fail)))
+      (is (thrown-with-msg? Exception #"expected 1{32} but is"
+                            (fetch-jar {"x-amz-meta-checksum-sha1" sha1 "x-amz-meta-checksum-md5" (subs ones 8)} {} :fail))))
+    (testing "x-checksum-sha1 and x-goog-meta-checksum-sha1 take precedence over x-amz-meta-checksum-sha1"
+      (doseq [header ["x-checksum-sha1" "x-goog-meta-checksum-sha1"]]
+        (is (= {".sha1" sha1}
+               (:sidecars (fetch-jar {header sha1 "x-amz-meta-checksum-sha1" ones} {} :fail))))))
     (testing "an ETag with SHA1{...} verifies the file"
       (is (= {:requests ["/b.jar"] :sidecars {".sha1" sha1}}
              (select-keys (fetch-jar {"ETag" (str "\"{SHA1{" sha1 "}}\"")} {} :fail) [:requests :sidecars]))))
