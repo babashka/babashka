@@ -16,17 +16,20 @@
     (print (str (str/join " " xs) "\n"))
     (flush)))
 
-(def ^:private proxy-clients (atom {}))
+(def ^:private clients (atom {}))
 
 (defn- client-for
-  "Returns an http client that goes through proxy, one per proxy for the process.
-  With credentials the client does not follow redirects."
-  [{:keys [host port username password] :as proxy}]
-  (or (get @proxy-clients proxy)
-      (let [client (http/client {:proxy {:host host :port port}
-                                 :follow-redirects (if (and username password) :never :normal)})]
-        (swap! proxy-clients assoc proxy client)
-        client)))
+  "Returns an http client that goes through proxy, or connects directly if proxy is nil.
+  follow-redirects is :normal or :never.
+  Returns the same client for the same arguments."
+  [{:keys [host port] :as proxy} follow-redirects]
+  (let [k [proxy follow-redirects]]
+    (or (get @clients k)
+        (let [client (http/client (if proxy
+                                    {:proxy {:host host :port port} :follow-redirects follow-redirects}
+                                    (assoc http/default-client-opts :follow-redirects follow-redirects)))]
+          (swap! clients assoc k client)
+          client))))
 
 (defn- basic-auth-header [user password]
   (str "Basic " (.encodeToString (Base64/getEncoder) (.getBytes (str user ":" password) "UTF-8"))))
@@ -123,20 +126,6 @@
       (str "babashka/" (or (System/getProperty "babashka.version") "unknown")
            " tools.deps/" tools-deps-version)))
 
-(defn- request-opts
-  "Returns request options for a repository's :auth, :proxy and :headers."
-  [{:keys [auth headers] {:keys [username password] :as proxy} :proxy}]
-  (cond-> {:as :stream
-           :throw false
-           :follow-redirects :normal
-           :timeout 120000
-           :headers (merge (when-not (some #(.equalsIgnoreCase "User-Agent" ^String %) (keys headers))
-                             {"User-Agent" (user-agent)})
-                           headers)}
-    auth (assoc :basic-auth auth)
-    proxy (assoc :client (client-for proxy) :tunnel (tunnel-for proxy))
-    (and username password) (assoc :proxy-authorization (basic-auth-header username password))))
-
 (defn- root-message
   "Returns the message of the innermost cause, or nil."
   [^Throwable e]
@@ -152,6 +141,31 @@
   "Returns the first numeric value of key.<repo-id> and key, or default if neither is numeric."
   [key repo-id default]
   (or (some parse-long (config-values key repo-id)) default))
+
+(defn- origin-scoped-headers?
+  "Returns true if the configured headers of repo-id are sent only to the origin of the repository.
+  Reads the system property aether.transport.http.originScopedHeaders, overridable per repository with a .<repo-id> suffix."
+  [repo-id]
+  (Boolean/parseBoolean (or (first (config-values "aether.transport.http.originScopedHeaders" repo-id)) "true")))
+
+(defn- request-opts
+  "Returns request options for a repository's :repo-id, :auth, :proxy and :headers."
+  [{:keys [repo-id auth headers] {:keys [username password] :as proxy} :proxy}]
+  (let [proxy-auth? (and username password)
+        scoped? (and (seq headers) (origin-scoped-headers? repo-id))
+        manual? (or proxy-auth? scoped?)]
+    (cond-> {:as :stream
+             :throw false
+             :timeout 120000
+             :headers (merge (when-not (some #(.equalsIgnoreCase "User-Agent" ^String %) (keys headers))
+                               {"User-Agent" (user-agent)})
+                             headers)}
+      auth (assoc :basic-auth auth)
+      (or proxy manual?) (assoc :client (client-for proxy (if manual? :never :normal)))
+      manual? (assoc :manual-redirects true)
+      scoped? (assoc :scoped-headers true)
+      proxy-auth? (assoc :tunnel (tunnel-for proxy)
+                         :proxy-authorization (basic-auth-header username password)))))
 
 (defn- retry-config
   "Returns the :count, :interval, :interval-max and :codes of the retries for repo-id.
@@ -259,34 +273,45 @@
 (defn- scheme [^URI uri]
   (some-> (.getScheme uri) str/lower-case))
 
+(defn- origin
+  "Returns the scheme, host and port of uri."
+  [^URI uri]
+  (let [port (.getPort uri)]
+    [(scheme uri)
+     (some-> (.getHost uri) str/lower-case)
+     (if (neg? port) (case (scheme uri) "https" 443 "http" 80 port) port)]))
+
 (defn- redirect
   "Returns the request that follows response, or nil if response is not a redirect or redirects from https to http.
-  A request to another origin has no Authorization or Cookie header."
-  [{:keys [uri] :as request} {:keys [status headers]}]
+  request is the first request and uri is the URL that sent response.
+  A request to another origin than the first one has no credentials and no :scoped-headers."
+  [{:keys [scoped-headers] :as request} uri {:keys [status headers]}]
   (when-let [location (and (#{301 302 303 307 308} status) (get headers "location"))]
     (let [from (URI. uri)
-          to (.resolve from (str location))
-          origin (juxt scheme #(.getRawAuthority ^URI %))]
+          to (.resolve from (str location))]
       (when (or (= (scheme from) (scheme to)) (= "https" (scheme to)))
         (cond-> (assoc request :uri (str to))
-          (not= (origin from) (origin to))
+          (not= (origin (URI. (:uri request))) (origin to))
           (-> (dissoc :basic-auth)
-              (update :headers #(into {} (remove (fn [[k _]] (#{"authorization" "cookie"} (str/lower-case (name k))))) %))))))))
+              (update :headers (if scoped-headers
+                                 (constantly {"User-Agent" (user-agent)})
+                                 #(into {} (remove (fn [[k _]] (#{"authorization" "cookie"} (str/lower-case (name k))))) %)))))))))
 
 (def ^:private max-redirects 4)
 
 (defn- send-once
   "Sends request and follows redirects."
-  [{:keys [tunnel proxy-authorization] :as request}]
-  (if-not tunnel
-    (http/request request)
-    (loop [request request
+  [{:keys [tunnel proxy-authorization manual-redirects] :as first-request}]
+  (if-not manual-redirects
+    (http/request first-request)
+    (loop [request first-request
            redirects 0]
-      (let [response (if (= "https" (scheme (URI. (:uri request))))
+      (let [response (if (and tunnel (= "https" (scheme (URI. (:uri request)))))
                        (tunnel-request request)
-                       (http/request (-> (dissoc request :tunnel :proxy-authorization)
-                                         (assoc-in [:headers "Proxy-Authorization"] proxy-authorization))))
-            next-request (when (< redirects max-redirects) (redirect request response))]
+                       (http/request (cond-> (dissoc request :tunnel :proxy-authorization)
+                                       proxy-authorization
+                                       (assoc-in [:headers "Proxy-Authorization"] proxy-authorization))))
+            next-request (when (< redirects max-redirects) (redirect first-request (:uri request) response))]
         (if next-request
           (do (when (instance? java.io.Closeable (:body response))
                 (.close ^java.io.Closeable (:body response)))

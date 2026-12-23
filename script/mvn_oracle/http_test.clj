@@ -5,7 +5,8 @@
   (:require [babashka.fs :as fs]
             [babashka.impl.mvn.http :as http]
             [clojure.string :as str]
-            [clojure.test :as t :refer [deftest is testing]]))
+            [clojure.test :as t :refer [deftest is testing]]
+            [org.httpkit.server :as server]))
 
 (deftest file-url-test
   (fs/with-temp-dir [dir {}]
@@ -23,6 +24,66 @@
         (let [dest (fs/file dir "out.pom")]
           (is (= (str dest) (http/download! (str (.toURI (fs/file repo)) "a/b.pom") dest {:checksum :ignore})))
           (is (str/includes? (slurp dest) "project")))))))
+
+(defn- with-redirecting-repo
+  "Calls f with a function of a file and options.
+  The function returns the contents of the file and the requests as [server file token authorization]."
+  [f]
+  (let [seen (atom [])
+        ports (atom {})
+        start (fn [id]
+                (let [stop (server/run-server
+                            (fn [{:keys [uri headers]}]
+                              (swap! seen conj [id uri (get headers "job-token") (get headers "authorization")])
+                              (let [url #(str "http://" %1 ":" (get @ports %2) %3)
+                                    location (get {[:repo "/same.pom"] "/a.pom"
+                                                   [:repo "/port.pom"] (url "localhost" :other "/a.pom")
+                                                   [:repo "/host.pom"] (url "127.0.0.1" :other "/a.pom")
+                                                   [:repo "/back.pom"] (url "localhost" :other "/back.pom")
+                                                   [:other "/back.pom"] (url "LOCALHOST" :repo "/a.pom")}
+                                                  [id uri])]
+                                (if location
+                                  {:status 302 :headers {"Location" location}}
+                                  {:status 200 :body "pom"})))
+                            {:port 0 :legacy-return-value? false})]
+                  (swap! ports assoc id (server/server-port stop))
+                  stop))
+        servers (mapv start [:repo :other])]
+    (try
+      (f (fn [file opts]
+           (reset! seen [])
+           [(http/fetch-checksum-text (str "http://localhost:" (:repo @ports) file) (merge {:repo-id "r"} opts))
+            @seen]))
+      (finally (run! server/server-stop! servers)))))
+
+(deftest redirect-headers-test
+  (with-redirecting-repo
+    (fn [fetch]
+      (let [opts {:headers {"Job-Token" "secret"} :auth ["u" "p"]}
+            basic "Basic dTpw"
+            property "aether.transport.http.originScopedHeaders"]
+        (testing "a redirect to the same origin keeps the configured headers"
+          (is (= ["pom" [[:repo "/same.pom" "secret" basic] [:repo "/a.pom" "secret" basic]]]
+                 (fetch "/same.pom" opts))))
+        (testing "a redirect to another port drops the configured headers"
+          (is (= ["pom" [[:repo "/port.pom" "secret" basic] [:other "/a.pom" nil nil]]]
+                 (fetch "/port.pom" opts))))
+        (testing "a redirect to another host drops the configured headers"
+          (is (= ["pom" [[:repo "/host.pom" "secret" basic] [:other "/a.pom" nil nil]]]
+                 (fetch "/host.pom" opts))))
+        (testing "a redirect back to the repository restores the configured headers"
+          (is (= ["pom" [[:repo "/back.pom" "secret" basic] [:other "/back.pom" nil nil] [:repo "/a.pom" "secret" basic]]]
+                 (fetch "/back.pom" opts))))
+        (doseq [[property value token] [[property "false" "secret"]
+                                        [(str property ".r") "false" "secret"]
+                                        [(str property ".x") "false" nil]
+                                        [property "true" nil]]]
+          (testing (str property "=" value)
+            (System/setProperty property value)
+            (try
+              (is (= ["pom" [[:repo "/host.pom" "secret" nil] [:other "/a.pom" token nil]]]
+                     (fetch "/host.pom" (dissoc opts :auth))))
+              (finally (System/clearProperty property)))))))))
 
 (let [{:keys [fail error]} (t/run-tests 'http-test)]
   (System/exit (if (zero? (+ fail error)) 0 1)))

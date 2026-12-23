@@ -78,7 +78,7 @@
             (when-let [[line headers] (read-head (.getInputStream tls))]
               (let [[method uri] (str/split line #" ")
                     request {:method method :url (str "https://" (str/replace authority ":443" "") uri)
-                             :authorization (get headers "authorization")}]
+                             :authorization (get headers "authorization") :token (get headers "job-token")}]
                 (swap! requests conj request)
                 (write-response (.getOutputStream tls) (cond-> (handler request) (= "HEAD" method) (dissoc :body)))
                 (recur)))))))))
@@ -163,6 +163,12 @@
         (testing "a redirect to another host drops the repository credentials"
           (is (= "pom" (fetch "other.pom")))
           (is (= [["https://repo.invalid/other.pom" "Basic dTpw"] ["https://cdn.invalid/a.pom" nil]] (seen))))
+        (testing "a redirect to another host drops the configured headers"
+          (reset! requests [])
+          (is (= "pom" (http/fetch-checksum-text "https://repo.invalid/other.pom"
+                                                 (assoc (tunnel-opts port) :headers {"Job-Token" "secret"}))))
+          (is (= [["https://repo.invalid/other.pom" "secret"] ["https://cdn.invalid/a.pom" nil]]
+                 (keep (fn [{:keys [url token]}] (when url [url token])) @requests))))
         (testing "a redirect to http fails"
           (is (thrown-with-msg? Exception #"HTTP 302" (fetch "http.pom"))))
         (testing "an endless redirect fails after 5 requests"
