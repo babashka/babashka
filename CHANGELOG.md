@@ -47,6 +47,7 @@ Thanks to all [sponsors](https://github.com/sponsors/borkdude) who make this wor
     - The bb resolver also retries HTTP 502 and HTTP 504. The system properties are now named `aether.transport.http.retryHandler.*`
     - Support `aliases` of a `server` in `settings.xml`
     - Version ranges and `LATEST` use the less frequent `:update` policy of `:releases` and `:snapshots`. Set the system property `aether.remoteRepositoryManager.natureMergeWeakestUpdatePolicy` to `true` to use the more frequent one
+    - Version ranges and `LATEST` use the stricter `:checksum` policy of `:releases` and `:snapshots`. Set the system property `aether.remoteRepositoryManager.natureMergeWeakestChecksumPolicy` to `true` to use the more lenient one
     - Fix HTTP 407 from a proxy with a password when `add-deps` runs after an HTTP request
     - Resolving dependencies through a proxy with a password no longer sets the `jdk.http.auth.tunneling.disabledSchemes` system property
     - Send a wrong proxy password once instead of 16 times when downloading a dependency, and include the HTTP 407 in the error

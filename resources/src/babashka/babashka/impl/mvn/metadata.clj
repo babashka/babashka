@@ -215,6 +215,8 @@
     :never Integer/MAX_VALUE
     update))
 
+(def ^:private checksum-strictness {:ignore 0 :warn 1 :fail 2})
+
 (defn merge-policy
   "Returns the merged policy of a and b.
   If one is disabled, the other applies.
@@ -225,17 +227,20 @@
     (not (:enabled a)) b
     :else {:enabled true
            :update (min-key update-minutes (:update a) (:update b))
-           :checksum (min-key {:ignore 0 :warn 1 :fail 2} (:checksum a) (:checksum b))}))
+           :checksum (min-key checksum-strictness (:checksum a) (:checksum b))}))
 
 (defn- release-or-snapshot-policy
   "Returns the merged policy of releases and snapshots.
-  If both are enabled, the less frequent update policy applies.
-  If the system property aether.remoteRepositoryManager.natureMergeWeakestUpdatePolicy is true, the more frequent one applies."
+  If both are enabled, the less frequent update policy and the stricter checksum policy apply.
+  If the system property aether.remoteRepositoryManager.natureMergeWeakestUpdatePolicy is true, the more frequent update policy applies.
+  If the system property aether.remoteRepositoryManager.natureMergeWeakestChecksumPolicy is true, the more lenient checksum policy applies."
   [releases snapshots]
-  (cond-> (merge-policy releases snapshots)
-    (and (:enabled releases) (:enabled snapshots)
-         (not (Boolean/getBoolean "aether.remoteRepositoryManager.natureMergeWeakestUpdatePolicy")))
-    (assoc :update (max-key update-minutes (:update releases) (:update snapshots)))))
+  (let [both? (and (:enabled releases) (:enabled snapshots))]
+    (cond-> (merge-policy releases snapshots)
+      (and both? (not (Boolean/getBoolean "aether.remoteRepositoryManager.natureMergeWeakestUpdatePolicy")))
+      (assoc :update (max-key update-minutes (:update releases) (:update snapshots)))
+      (and both? (not (Boolean/getBoolean "aether.remoteRepositoryManager.natureMergeWeakestChecksumPolicy")))
+      (assoc :checksum (max-key checksum-strictness (:checksum releases) (:checksum snapshots))))))
 
 (defn- metadata-policy
   "Returns the policy of repo for metadata of nature, or nil if repo is disabled for nature.

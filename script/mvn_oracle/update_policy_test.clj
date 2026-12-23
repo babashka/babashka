@@ -168,8 +168,8 @@
       (is (= :never (:update (#'metadata/metadata-policy (repo (policy true :always) (policy true :never)) :snapshot)))))
     (testing ":release-or-snapshot is the default"
       (is (= ["1.1-SNAPSHOT"] (:versions (metadata/versions local [(repo (policy false :always) (policy true :always))] art)))))
-    (testing ":release-or-snapshot applies the more lenient checksum policy"
-      (is (= :warn (:checksum (#'metadata/metadata-policy (repo (assoc (policy true :always) :checksum :fail) (policy true :always)) :release-or-snapshot)))))))
+    (testing ":release-or-snapshot applies the stricter checksum policy"
+      (is (= :fail (:checksum (#'metadata/metadata-policy (repo (assoc (policy true :always) :checksum :fail) (policy true :always)) :release-or-snapshot)))))))
 
 (deftest release-and-snapshot-update-policy-test
   (let [property "aether.remoteRepositoryManager.natureMergeWeakestUpdatePolicy"
@@ -239,6 +239,43 @@
       (let [[found err] (versions :ignore)]
         (is (= ["1.0"] found))
         (is (not (str/includes? err "Checksum")))))))
+
+(deftest release-and-snapshot-checksum-policy-test
+  (let [property "aether.remoteRepositoryManager.natureMergeWeakestChecksumPolicy"
+        remote (fs/file dir "remote-checksum-merge")
+        _ (fs/create-dirs (fs/file remote "g/a"))
+        policy (fn [checksum] {:enabled (some? checksum) :update :always :checksum (or checksum :fail)})
+        outcome (fn [releases snapshots]
+                  (let [repo {:id "test" :url (str (.toURI remote)) :releases (policy releases) :snapshots (policy snapshots)}
+                        err (java.io.StringWriter.)
+                        found (session/with-session
+                                (binding [*err* err]
+                                  (:versions (metadata/versions (str (fs/create-temp-dir {:dir dir})) [repo] {:group "g" :artifact "a"}))))]
+                    (cond
+                      (empty? found) :rejected
+                      (str/includes? (str err) "Checksum validation failed") :reported
+                      :else :accepted)))]
+    (spit (fs/file remote "g/a/maven-metadata.xml")
+          "<metadata><versioning><versions><version>1.0</version></versions></versioning></metadata>")
+    (spit (fs/file remote "g/a/maven-metadata.xml.sha1") "0000000000000000000000000000000000000000")
+    (doseq [[releases snapshots expected] [[:fail :ignore :rejected]
+                                           [:ignore :fail :rejected]
+                                           [:fail :warn :rejected]
+                                           [:warn :fail :rejected]
+                                           [:warn :ignore :reported]
+                                           [:ignore :warn :reported]
+                                           [:fail :fail :rejected]
+                                           [:ignore :ignore :accepted]
+                                           [:fail nil :rejected]
+                                           [:ignore nil :accepted]]]
+      (testing (str "releases " releases " and snapshots " (or snapshots "disabled") ": a wrong checksum is " (name expected))
+        (is (= expected (outcome releases snapshots)))))
+    (testing (str property " applies the more lenient checksum policy")
+      (System/setProperty property "true")
+      (try
+        (is (= :accepted (outcome :fail :ignore)))
+        (is (= :reported (outcome :warn :fail)))
+        (finally (System/clearProperty property))))))
 
 (deftest server-error-test
   (let [local (str (fs/file dir "local-500"))
