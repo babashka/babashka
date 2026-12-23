@@ -112,9 +112,11 @@
                  [(str (fs/file (System/getProperty "user.dir") "bb"))]
                  ["clojure" "-M:babashka/dev"])]
     (spit classpath-file (cp/get-classpath))
-    (apply shell {:continue true :extra-env {"BABASHKA_LIBTEST_STATUS_FILE" status-file
-                                             "BABASHKA_LIBTEST_CLASSPATH_FILE" classpath-file
-                                             "BABASHKA_CLASSPATH" ""}}
+    ;; An empty BABASHKA_CLASSPATH puts the working directory on the classpath.
+    (apply shell {:continue true :env (-> (into {} (System/getenv))
+                                          (dissoc "BABASHKA_CLASSPATH")
+                                          (assoc "BABASHKA_LIBTEST_STATUS_FILE" status-file
+                                                 "BABASHKA_LIBTEST_CLASSPATH_FILE" classpath-file))}
            (concat bb-cmd ["-f" "test-resources/lib_tests/babashka/run_all_libtests.clj"]
                    (map str namespaces)))
     (or (edn/read-string (slurp status-file)) {:fail 1})))
