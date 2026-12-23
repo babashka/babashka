@@ -30,7 +30,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       LEIN_ROOT: "true"
-      GRAALVM_VERSION: "25.0.4"
+      GRAALVM_VERSION: "25.6.5.1"
       BABASHKA_PLATFORM: ${{ matrix.name }} # used in release script
       BABASHKA_TEST_ENV: native
       GITHUB_TOKEN: ${{ secrets.TOKEN_GITHUB }}
@@ -52,11 +52,10 @@ jobs:
 
       - name: Setup GraalVM
         if: "matrix.static == false"
-        uses: graalvm/setup-graalvm@v1.3.3
+        uses: graalvm/setup-graalvm@v1.6.9
         with:
-          java-version: '25.0.4'
+          version: '25.6.5.1'
           distribution: 'graalvm'
-          components: 'native-image'
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Install clojure tools

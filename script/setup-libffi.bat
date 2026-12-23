@@ -2,12 +2,15 @@
 
 Rem Installs a static libffi through vcpkg and prints its path.
 Rem
-Rem GitHub Actions sets VCPKG_INSTALLATION_ROOT. vcpkg writes its output to
-Rem stderr. Thus, stdout contains only the archive path.
+Rem GitHub Actions sets VCPKG_INSTALLATION_ROOT. It takes precedence because
+Rem vcvarsall.bat sets VCPKG_ROOT to a vcpkg without classic mode.
+Rem
+Rem vcpkg writes its output to stderr. Thus, stdout contains only the archive
+Rem path.
 
 setlocal
 
-if "%VCPKG_ROOT%"=="" set "VCPKG_ROOT=%VCPKG_INSTALLATION_ROOT%"
+if not "%VCPKG_INSTALLATION_ROOT%"=="" set "VCPKG_ROOT=%VCPKG_INSTALLATION_ROOT%"
 
 if "%VCPKG_ROOT%"=="" (
   echo setup-libffi: set VCPKG_ROOT or VCPKG_INSTALLATION_ROOT to a vcpkg checkout 1>&2

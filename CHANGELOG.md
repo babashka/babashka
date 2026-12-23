@@ -34,6 +34,9 @@ Thanks to all [sponsors](https://github.com/sponsors/borkdude) who make this wor
 - Call the `:shutdown` function of a `pipeline` process when the process ends ([babashka/process#202](https://github.com/babashka/process/pull/202))
 - A `babashka.ffi` binding with an atom or var as `:library` uses the new library after the value changes ([babashka/ffi#81](https://github.com/babashka/ffi/pull/81))
 - [#2334](https://github.com/babashka/babashka/issues/2334): fix `Fatal error: No reference map information found` on amd64 when a GC runs during `clojure.math/cbrt` or jline `Colors`
+- Bump GraalVM to `25.6.5.1`. The macOS amd64 binary stays on `25.0.1`, the last version Oracle ships for that platform
+- The GraalVM bump removes five root certificates, except on macOS amd64: emSign Root CA G1 and G2, emSign ECC Root CA G3, AAA Certificate Services and LuxTrust Global Root
+- Fix a segfault when creating a `babashka.ffi` callback on Linux aarch64 with a recent CPU
 
 ### News
 
