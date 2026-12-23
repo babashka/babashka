@@ -217,7 +217,7 @@
 
 (def ^:private checksum-strictness {:ignore 0 :warn 1 :fail 2})
 
-(defn merge-policy
+(defn- merge-policy
   "Returns the merged policy of a and b.
   If one is disabled, the other applies.
   If both are enabled, the more frequent update policy and the more lenient checksum policy apply."
@@ -228,6 +228,17 @@
     :else {:enabled true
            :update (min-key update-minutes (:update a) (:update b))
            :checksum (min-key checksum-strictness (:checksum a) (:checksum b))}))
+
+(defn merge-mirrored-policy
+  "Returns the merged policy of a and b, two repositories behind one mirror.
+  If one is disabled, the other applies.
+  If both are enabled, the more frequent update policy applies.
+  The checksum policy is at least as strict as the one of a.
+  If the system property aether.remoteRepositoryManager.rawRepositoryChecksumPolicyDowngrade is true, b can make it more lenient."
+  [a b]
+  (cond-> (merge-policy a b)
+    (not (Boolean/getBoolean "aether.remoteRepositoryManager.rawRepositoryChecksumPolicyDowngrade"))
+    (update :checksum #(max-key checksum-strictness % (:checksum a)))))
 
 (defn- release-or-snapshot-policy
   "Returns the merged policy of releases and snapshots.

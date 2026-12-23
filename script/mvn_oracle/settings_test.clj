@@ -273,11 +273,32 @@
       (is (false? (get-in (first (merged {:snapshots {:enabled false}} {:snapshots {:enabled false}})) [:snapshots :enabled]))))
     (testing "the mirror ignores the update policy of a disabled repository"
       (is (= :daily (get-in (first (merged {:snapshots {:enabled false :update :always}} {})) [:snapshots :update]))))
-    (testing "two enabled repositories merge into the more frequent update policy and the more lenient checksum policy"
+    (testing "two enabled repositories merge into the more frequent update policy"
       (is (= {:enabled true :update :always :checksum :warn}
-             (:releases (first (merged {:releases {:update :never :checksum :fail}} {:releases {:update :always :checksum :warn}})))))
-      (is (= {:enabled true :update 5 :checksum :ignore}
-             (:releases (first (merged {:releases {:update 5 :checksum :ignore}} {:releases {:update :daily :checksum :fail}}))))))
+             (:releases (first (merged {:releases {:update :never}} {:releases {:update :always}})))))
+      (is (= {:enabled true :update 5 :checksum :warn}
+             (:releases (first (merged {:releases {:update 5}} {:releases {:update :daily}}))))))
+    (let [checksum (fn [a b] (get-in (first (merged {:releases a} {:releases b})) [:releases :checksum]))
+          disabled (fn [policy] {:enabled false :checksum policy})]
+      (doseq [[a b expected] [[{:checksum :fail} {:checksum :ignore} :fail]
+                              [{:checksum :fail} {:checksum :warn} :fail]
+                              [{:checksum :warn} {:checksum :ignore} :warn]
+                              [{:checksum :ignore} {:checksum :fail} :ignore]
+                              [{:checksum :warn} {:checksum :fail} :warn]
+                              [{:checksum :ignore} {:checksum :warn} :ignore]
+                              [{:checksum :fail} {:checksum :fail} :fail]
+                              [(disabled :fail) {:checksum :ignore} :fail]
+                              [(disabled :fail) {:checksum :warn} :fail]
+                              [(disabled :ignore) {:checksum :fail} :fail]
+                              [{:checksum :fail} (disabled :ignore) :fail]]]
+        (testing (str "repositories with releases " a " and " b " merge into checksum policy " expected)
+          (is (= expected (checksum a b)))))
+      (testing "aether.remoteRepositoryManager.rawRepositoryChecksumPolicyDowngrade applies the more lenient checksum policy"
+        (System/setProperty "aether.remoteRepositoryManager.rawRepositoryChecksumPolicyDowngrade" "true")
+        (try
+          (is (= :ignore (checksum {:checksum :fail} {:checksum :ignore})))
+          (is (= :ignore (checksum (disabled :fail) {:checksum :ignore})))
+          (finally (System/clearProperty "aether.remoteRepositoryManager.rawRepositoryChecksumPolicyDowngrade")))))
     (testing "a :mvn/repos entry keeps its policies over a settings profile repository with the same id"
       (let [profile (settings/parse (str "<settings><profiles><profile><id>p</id><repositories>"
                                          "<repository><id>central</id><url>https://other.example.com/</url></repository>"

@@ -99,8 +99,8 @@
                       added (remove (set mirrored) (:mirrored repo))]
                   (if (and (seq mirrored) (seq added))
                     (-> repos
-                        (update-in [i :releases] metadata/merge-policy (:releases repo))
-                        (update-in [i :snapshots] metadata/merge-policy (:snapshots repo))
+                        (update-in [i :releases] metadata/merge-mirrored-policy (:releases repo))
+                        (update-in [i :snapshots] metadata/merge-mirrored-policy (:snapshots repo))
                         (update-in [i :mirrored] into added))
                     repos))
                 (conj repos repo)))
