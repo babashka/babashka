@@ -47,33 +47,42 @@
 
 (defn- not-found-message
   "Returns the tools.deps message for a missing artifact. A -SNAPSHOT names
-  the build and repository its metadata picks, other versions the first
-  repository enabled for their release or snapshot policy. Present means
+  the build and repository its metadata picks, other versions the
+  repositories enabled for their release or snapshot policy. Present means
   the named build's file is in the local repository."
   [local-repo repos {:keys [group artifact extension classifier version] :as a}]
   (let [gav #(str group ":" artifact ":" extension (when classifier (str ":" classifier)) ":" %)
         picked (when (str/ends-with? version "-SNAPSHOT")
                  (metadata/resolve-snapshot local-repo repos a))
-        [build repo] (if (map? (:repo picked))
-                       [(:version picked) (:repo picked)]
-                       [version (let [policy (if (coords/snapshot? version) :snapshots :releases)]
-                                  (first (filter #(get-in % [policy :enabled]) repos)))])
+        [build tried] (if (map? (:repo picked))
+                        [(:version picked) [(:repo picked)]]
+                        [version (let [policy (if (coords/snapshot? version) :snapshots :releases)]
+                                   (filter #(get-in % [policy :enabled]) repos))])
+        not-found (fn [repo]
+                    (str "Could not find artifact " (gav build)
+                         (when repo (str " in " (:id repo) " (" (:display-url repo) ")"))))
+        additional (sort (map #(str (gav version) " from " (:id %) ": " (not-found %)) (rest tried)))
         cached? (fs/exists? (fs/path local-repo (coords/version-dir a) (coords/file-name (assoc a :version build))))]
     (str "The following artifacts could not be resolved: " (gav version)
          (if cached? " (present, but unavailable)" " (absent)")
-         ": Could not find artifact " (gav build)
-         (when repo (str " in " (:id repo) " (" (:display-url repo) ")")))))
+         ": " (not-found (first tried))
+         (when (seq additional)
+           (str " (additional failures: " (str/join "; " additional) ")")))))
 
 ;; POMs
 
 (defn- pom-repos
   "Returns the configured repositories, then the ones a POM declares,
-  http: ones included."
+  http: ones included.
+  Skips a declared repository with the id of an earlier one."
   [config declared]
-  (into (repos config)
-        (comp (filter :url)
-              (map (fn [{:keys [id url]}] (repo/remote-repo (settings) [id {:url url}]))))
-        declared))
+  (reduce (fn [acc {:keys [id url]}]
+            (let [repo (repo/remote-repo (settings) [id {:url url}])]
+              (if (some #(= (:id repo) (:id %)) acc)
+                acc
+                (conj acc repo))))
+          (vec (repos config))
+          (filter :url declared)))
 
 (defn- read-pom
   "POM text for a gav map, downloaded when needed. nil when no repository
@@ -105,7 +114,8 @@
   {:read-pom (partial read-pom config)
    :resolve-version (partial parent-version config)
    :cache (model-cache)
-   :basedir nil})
+   :basedir nil
+   :external true})
 
 (defn- invalid? [e]
   (some #(#{:babashka.impl.mvn.pom/unreadable :babashka.impl.mvn.pom/invalid} (:type (ex-data %)))
@@ -146,6 +156,13 @@
                              (invalid-pom gav e)
                              (throw e))))
               relocation (:relocation model)]
+          (doseq [[k tag] [[:group "groupId"] [:artifact "artifactId"] [:version "version"]]
+                  :let [v (get relocation k)]
+                  :when (coords/invalid-component? v)]
+            (throw (ex-info (str "Invalid relocation " tag " '" v "' in artifact descriptor for "
+                                 (:group gav) ":" (:artifact gav) ":jar:" (:version gav)
+                                 ": not a valid artifact coordinate component")
+                            {:lib lib :coord coord})))
           (if (and relocation (< hops 10))
             (recur {:group (or (:group relocation) (:group gav))
                     :artifact (or (:artifact relocation) (:artifact gav))
@@ -168,7 +185,7 @@
   "The effective model of a POM given as text, parents and BOMs from the
   repositories in config."
   [text config]
-  (pom/effective-model (pom/parse text) (pom-ctx config)))
+  (pom/effective-model (pom/parse text) (dissoc (pom-ctx config) :external)))
 
 (declare read-local-pom)
 

@@ -1,8 +1,5 @@
 #!/usr/bin/env bb
-;; babashka.impl.mvn.repo's use of files already in the local repository,
-;; against maven-resolver's EnhancedLocalRepositoryManagerTest and the
-;; existence check in DefaultArtifactResolver (1.9.27): a file cached from a
-;; repository outside the request counts once a requested repository has it.
+;; babashka.impl.mvn.repo's use of cached files against maven-resolver 2.0.27's EnhancedLocalRepositoryManagerTest.
 ;; Run: ./bb -cp resources/src/babashka script/mvn_oracle/local_repo_test.clj
 (ns local-repo-test
   (:require [babashka.fs :as fs]
@@ -11,8 +8,7 @@
             [clojure.test :as t :refer [deftest is testing]]
             [clojure.tools.deps.extensions :as ext]
             [clojure.tools.deps.extensions.maven]
-            [clojure.tools.deps.util.session :as session]
-            [org.httpkit.server :as server]))
+            [clojure.tools.deps.util.session :as session]))
 
 (def ^:private artifact {:group "g" :artifact "a" :version "1" :extension "jar"})
 
@@ -72,40 +68,43 @@
         (let [local (fs/file dir "other")]
           (cache! local ["a-1.jar>other="])
           (is (nil? (resolve local [empty-repo])))))
-      (testing "a file from another repository is used once a requested repository has it"
+      (testing "a file from another repository is downloaded again from a requested repository"
         (let [local (fs/file dir "verified")
               d (cache! local ["a-1.jar>other="])]
           (is (some? (resolve local [full-repo])))
-          (is (= "cached" (slurp (fs/file d "a-1.jar"))))
-          (is (str/includes? (slurp (fs/file d "_remote.repositories")) "a-1.jar>local="))
+          (is (= "remote" (slurp (fs/file d "a-1.jar"))))
+          (is (str/includes? (slurp (fs/file d "_remote.repositories")) (str "a-1.jar>" (#'repo/tracking-key full-repo) "=")))
           (is (str/includes? (slurp (fs/file d "_remote.repositories")) "a-1.jar>other="))))
       (testing "a repository with releases disabled is not asked"
         (let [local (fs/file dir "disabled")]
           (cache! local ["a-1.jar>other="])
           (is (nil? (resolve local [(file-remote "local" full-root :enabled false)]))))))))
 
-(deftest existence-check-over-http-test
-  (testing "the check is a HEAD request with the repository's headers, and the cached file stays"
-    (fs/with-temp-dir [dir {}]
-      (let [root (fs/file dir "remote")
-            seen (atom [])
-            stop (server/run-server (fn [{:keys [uri request-method headers]}]
-                                      (swap! seen conj [request-method uri (get headers "private-token")])
-                                      (let [f (fs/file root (subs uri 1))]
-                                        (if (fs/exists? f)
-                                          {:status 200 :body (slurp f)}
-                                          {:status 404 :body "missing"})))
-                                    {:port 0 :legacy-return-value? false})
-            url (str "http://localhost:" (server/server-port stop) "/")
-            local (fs/file dir "local")]
-        (try
-          (publish! root)
-          (let [d (cache! local ["a-1.jar>other="])]
-            (is (some? (repo/resolve-file! (str local) [(assoc (remote "local" url) :headers {"Private-Token" "secret"})] artifact)))
-            (is (= [[:head "/g/a/1/a-1.jar" "secret"]] @seen))
-            (is (= "cached" (slurp (fs/file d "a-1.jar")))))
-          (finally
-            (server/server-stop! stop)))))))
+(deftest tracking-key-test
+  (fs/with-temp-dir [dir {}]
+    (let [sha (fn [c] (apply str (repeat 40 c)))
+          empty-repo (file-remote "local" (fs/file dir "empty"))
+          resolve (fn [entry repo]
+                    (let [local (fs/file dir (str (gensym "local")))]
+                      (cache! local [(str "a-1.jar>" entry "=")])
+                      (repo/resolve-file! (str local) [repo] artifact)))]
+      (testing "local with the SHA-1 of another URL is the repository local"
+        (is (some? (resolve (str "local-" (sha "a")) empty-repo))))
+      (testing "local-x with a SHA-1 is not the repository local"
+        (is (nil? (resolve (str "local-x-" (sha "a")) empty-repo))))
+      (testing "local with 40 uppercase characters is not the repository local"
+        (is (nil? (resolve (str "local-" (sha "A")) empty-repo))))
+      (testing "the key is the id and the SHA-1 of the URL as configured"
+        (is (= "b-327c3fda87ce286848a574982ddd0b7c7487f816"
+               (#'repo/tracking-key {:id "b" :url "https://example.com/" :display-url "https://example.com"}))))
+      (testing "the key of a/b:c is a-SLASH-b-COLON-c"
+        (is (= "a-SLASH-b-COLON-c" (#'repo/tracking-id {:id "a/b:c"}))))
+      (testing "an entry goes on its own line after a line without a newline"
+        (let [d (fs/file dir "lines")]
+          (fs/create-dirs d)
+          (spit (fs/file d "_remote.repositories") "a-1.pom>x=")
+          (#'repo/record-remote! (str d) "a-1.jar" "y")
+          (is (= "a-1.pom>x=\na-1.jar>y=\n" (slurp (fs/file d "_remote.repositories")))))))))
 
 (deftest pom-from-other-repository-test
   (testing "an artifact whose POM is cached from another repository resolves without its dependencies"

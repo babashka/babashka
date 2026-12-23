@@ -13,7 +13,7 @@ Thanks to all [sponsors](https://github.com/sponsors/borkdude) who make this wor
 
 <!-- - [ ] check for new releases of the artifacts in script/vendored.edn -->
 <!-- - [ ] bump each with bb script/vendor_bundled_sources.clj <lib> <version> -->
-<!-- - [ ] check that the MIMA version tools.deps depends on still uses Maven 3.9.16 and resolver 1.9.27 -->
+<!-- - [ ] check that the MIMA version tools.deps depends on still uses Maven 3.10.3 and resolver 2.0.27 -->
 <!-- - [ ] after a GraalVM bump: check if -H:DisableIntrinsics=Math.cbrt in native-image.properties can go (#2334) -->
 
 ## Unreleased
@@ -37,6 +37,15 @@ Thanks to all [sponsors](https://github.com/sponsors/borkdude) who make this wor
 - Bump GraalVM to `25.6.5.1`. The macOS amd64 binary stays on `25.0.1`, the last version Oracle ships for that platform
 - The GraalVM bump removes five root certificates, except on macOS amd64: emSign Root CA G1 and G2, emSign ECC Root CA G3, AAA Certificate Services and LuxTrust Global Root
 - Fix a segfault when creating a `babashka.ffi` callback on Linux aarch64 with a recent CPU
+- Bump `tools.deps` to `0.33.1664`
+- The POM of a dependency no longer reads environment variables, or system properties outside `java.*`, `os.*` and `maven.*`, except `revision`, `changelist`, `sha1` and the separators
+- Ignore profiles activated by a file in the POM of a dependency
+- Set the system property `maven.model.dependencyInterpolation.full` to `true` to restore both
+- Ignore a repository declared in a POM if its id is already configured
+- Reject a Maven coordinate that contains `..`, `/`, `\` or `:`
+- Download a cached dependency again if it came from a repository that is not configured
+- The bb resolver also retries HTTP 502 and HTTP 504. The system properties are now named `aether.transport.http.retryHandler.*`
+- Support `aliases` of a `server` in `settings.xml`
 
 ### News
 

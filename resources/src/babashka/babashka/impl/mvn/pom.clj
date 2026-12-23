@@ -279,11 +279,21 @@
            (or (nil? property) (property-active? property props))
            (or (nil? file) (file-active? file basedir))))))
 
+(defn- restricted?
+  "Returns true if external is true, unless the system property
+  maven.model.dependencyInterpolation.full is true."
+  [external]
+  (and external
+       (not (Boolean/parseBoolean (System/getProperty "maven.model.dependencyInterpolation.full")))))
+
 (defn- active-profiles
-  "Profiles activated by jdk, os, property or file. When none is, the
-  activeByDefault ones."
-  [{:keys [profiles]} basedir]
-  (let [explicit (filter #(explicitly-active? % basedir property-value) profiles)]
+  "Returns the profiles activated by jdk, os, property or file, or the
+  activeByDefault profiles if there are none.
+  Ignores profiles with a file activation if external is true."
+  [{:keys [profiles]} basedir external]
+  (let [profiles (cond->> profiles
+                   (restricted? external) (remove #(get-in % [:activation :file])))
+        explicit (filter #(explicitly-active? % basedir property-value) profiles)]
     (if (seq explicit)
       explicit
       (filter #(x/true-text? (get-in % [:activation :active-by-default])) profiles))))
@@ -311,8 +321,8 @@
       ;; a profile's repositories go first
       (update :repositories #(merge-by-key repositories % :id false))))
 
-(defn- inject-profiles [model basedir]
-  (reduce inject-profile model (active-profiles model basedir)))
+(defn- inject-profiles [model {:keys [basedir external]}]
+  (reduce inject-profile model (active-profiles model basedir external)))
 
 (defn- inherit [child parent]
   (-> child
@@ -352,15 +362,29 @@
       (cond-> s (str/starts-with? s ".") (subs 1)))
     k))
 
+(defn- safe-expression?
+  "Returns true if a POM from a repository can read the system property k."
+  [k]
+  (or (some #(str/starts-with? k %) ["java." "os." "maven."])
+      (contains? #{"file.separator" "path.separator" "line.separator" "revision" "changelist" "sha1"} k)))
+
+(def ^:private default-values
+  {"maven.repo.central" "https://repo.maven.apache.org/maven2"})
+
 (defn- interpolator
   "Returns a function that resolves expressions in Maven's order: basedir,
   project. and pom. model expressions, the POM's properties, system
-  properties and the environment, then unprefixed model expressions."
-  [model basedir]
+  properties and the environment, unprefixed model expressions, then
+  default-values.
+  Resolves only safe-expression? system properties if external is true."
+  [model basedir external]
   (let [{dirs :basedir :keys [prefixed unprefixed]} (model-values model basedir)
         properties (:properties model)
+        restricted (restricted? external)
         lookup (fn [k] (or (get dirs k) (get prefixed k) (get properties k)
-                           (property-value k) (get unprefixed k)))]
+                           (when (or (not restricted) (safe-expression? k))
+                             (property-value k))
+                           (get unprefixed k) (get default-values k)))]
     (fn interpolate
       ([s] (interpolate s []))
       ([s trail]
@@ -384,8 +408,8 @@
       (update :type f) (update :classifier f) (update :scope f) (update :optional f)
       (update :exclusions #(mapv (fn [e] (-> e (update :group f) (update :artifact f))) %))))
 
-(defn- interpolate-model [model basedir]
-  (let [f (interpolator model basedir)]
+(defn- interpolate-model [model {:keys [basedir external]}]
+  (let [f (interpolator model basedir external)]
     (-> model
         (update :group f) (update :artifact f) (update :version f) (update :packaging f)
         (update :properties #(into {} (map (fn [[k v]] [k (f v)])) %))
@@ -429,8 +453,8 @@
   repository are cached, a parent on disk is read again. A parent version
   range matches a parent on disk first, otherwise resolve-version picks the
   version. Each model's :parent holds the version used."
-  [raw {:keys [read-pom resolve-version basedir cache]}]
-  (loop [model (inject-profiles raw basedir)
+  [raw {:keys [read-pom resolve-version basedir cache] :as ctx}]
+  (loop [model (inject-profiles raw ctx)
          dir basedir
          file (when basedir (str (fs/file basedir "pom.xml")))
          acc []
@@ -467,7 +491,7 @@
           (when-not parent-dir
             (swap! cache assoc [:raw (gav-key parent)] {:raw parent-raw :version (:version found)}))
           ;; Maven checks every parent's profile activation against the project being built
-          (recur (inject-profiles parent-raw basedir)
+          (recur (inject-profiles parent-raw ctx)
                  parent-dir
                  (:file found)
                  (conj acc (assoc-in model [:parent :version] (:version found)))
@@ -491,7 +515,7 @@
                   (throw (ex-info (str "Could not find BOM " (:group dep) ":" (:artifact dep) ":" (:version dep))
                                   {:type ::unresolvable :bom dep})))
                 (merge-by-key acc
-                              (:dependency-management (effective-model bom (assoc ctx :basedir nil :coords dep)))
+                              (:dependency-management (effective-model bom (assoc ctx :basedir nil :external true :coords dep)))
                               dependency-key false))
               (conj acc dep)))
           []
@@ -516,16 +540,17 @@
   :text, :basedir, :version and :file for a POM read from disk, or nil,
   :resolve-version, a function of a parent gav map with a version range and
   the repositories the POM declares that returns a concrete version,
-  :cache, an atom, :basedir for a local POM, and :coords, the gav map the
-  POM was requested with. The cache keys on :coords, or on :basedir and
-  :pom-file for a local POM. Without either the model is not cached."
+  :cache, an atom, :basedir for a local POM, :external, true for a POM from
+  a repository, and :coords, the gav map the POM was requested with. The
+  cache keys on :coords, or on :basedir and :pom-file for a local POM.
+  Without either the model is not cached."
   [raw {:keys [cache basedir coords pom-file] :as ctx}]
   (let [k (cond coords [:effective (gav-key coords)]
                 basedir [:effective-local basedir pom-file])]
     (or (when k (get @cache k))
         (let [models (lineage raw ctx)
               assembled (reduce inherit (first models) (rest models))
-              model (interpolate-model assembled basedir)
+              model (interpolate-model assembled ctx)
               managed (import-managed (:dependency-management model)
                                       (update ctx :import-chain (fnil conj []) (model-id model))
                                       (:repositories model))

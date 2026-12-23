@@ -125,16 +125,33 @@
   [{:keys [mvn/local-repo]}]
   (or local-repo (user-local-repo)))
 
+(def ^:private path-segment-names
+  {\\ "-BACKSLASH-" \/ "-SLASH-" \: "-COLON-" \" "-QUOTE-" \< "-LT-"
+   \> "-GT-" \| "-PIPE-" \? "-QMARK-" \* "-ASTERISK-"})
+
+(defn- tracking-id
+  "Returns the id of repo with the characters a file name cannot contain replaced."
+  [repo]
+  (let [id (str/escape (:id repo) path-segment-names)]
+    (get {"." "-DOT-" ".." "-DOTDOT-"} id id)))
+
+(defn- tracking-key
+  "Returns <id>-<sha1 of the configured URL> for repo."
+  [repo]
+  (let [url (or (:display-url repo) (:url repo))
+        sha1 (.digest (java.security.MessageDigest/getInstance "SHA-1") (.getBytes ^String url "UTF-8"))]
+    (str (tracking-id repo) "-" (format "%040x" (BigInteger. 1 sha1)))))
+
 (defn- record-remote!
-  "Notes in _remote.repositories which repository a file came from, the way
-  Aether does, so the JVM tools.deps accepts the file later."
-  [dir file-name repo-id]
-  (let [line (str file-name ">" repo-id "=")]
+  "Writes to _remote.repositories that file-name came from the repository with tracking key repo-key."
+  [dir file-name repo-key]
+  (let [line (str file-name ">" repo-key "=")]
     (tracking/update-tracking-file! (fs/file dir "_remote.repositories")
                            (fn [existing]
-                             (if (str/includes? existing line)
-                               existing
-                               (str existing line "\n"))))))
+                             (cond
+                               (str/includes? existing line) existing
+                               (or (= "" existing) (str/ends-with? existing "\n")) (str existing line "\n")
+                               :else (str existing "\n" line "\n"))))))
 
 (defn- tracked-ids
   "The repository ids _remote.repositories lists for file-name, \"\" for a
@@ -147,14 +164,16 @@
       (not-empty (into #{} (keep #(when (str/starts-with? % prefix) (subs % (count prefix)))) (keys props))))))
 
 (defn- cached-available?
-  "Whether a cached file counts for repos, as Aether decides: no repos at
-  all, not listed, installed locally, or listed for one of repos."
+  "Returns true if repos is empty, or if the cached file is not listed,
+  installed locally, or listed for one of repos.
+  An entry names a repository as <id> or as <id>-<sha1 of its url>."
   [dir file-name repos]
-  (let [ids (tracked-ids dir file-name)]
+  (let [ids (into #{} (mapcat (juxt identity #(str/replace % #"-[0-9a-f]{40}$" "")))
+                  (tracked-ids dir file-name))]
     (or (empty? repos)
-        (nil? ids)
+        (empty? ids)
         (contains? ids "")
-        (boolean (some #(contains? ids (:id %)) repos)))))
+        (boolean (some #(contains? ids (tracking-id %)) repos)))))
 
 (defn- download!
   "Downloads the file named remote-name in the artifact's directory of repo
@@ -169,37 +188,18 @@
                            :repo-id (:id repo)
                            :repo-url (:display-url repo)
                            :label rel})
-      (record-remote! (str (fs/parent dest)) (str (fs/file-name dest)) (:id repo))
+      (record-remote! (str (fs/parent dest)) (str (fs/file-name dest)) (tracking-key repo))
       dest)))
-
-(defn- confirm-cached!
-  "Returns dest when the cached file counts for repos. Otherwise records the
-  first repository enabled for policy that has the file and returns dest,
-  or nil when none has it."
-  [repos artifact dest policy]
-  (let [dir (str (fs/parent dest))
-        file-name (str (fs/file-name dest))
-        rel (str (coords/version-dir artifact) "/" file-name)]
-    (if (cached-available? dir file-name repos)
-      dest
-      ;; Aether's existence check: the cached file stays, the repository is recorded
-      (some (fn [repo]
-              (when (and (get-in repo [policy :enabled])
-                         (http/exists? (str (:url repo) rel)
-                                       {:auth (:auth repo) :proxy (:proxy repo) :headers (:headers repo)
-                                        :repo-id (:id repo) :repo-url (:display-url repo) :label rel}))
-                (record-remote! dir file-name (:id repo))
-                dest))
-            repos))))
 
 (defn- resolve-remote!
   "Returns dest: the cached file when it counts for repos, else downloaded
   from the first repository enabled for policy that has it. nil when none
   has it."
   [repos artifact dest policy]
-  (if (fs/exists? dest)
-    (confirm-cached! repos artifact dest policy)
-    (let [file-name (str (fs/file-name dest))]
+  (let [file-name (str (fs/file-name dest))]
+    (if (and (fs/exists? dest)
+             (cached-available? (str (fs/parent dest)) file-name repos))
+      dest
       (some (fn [repo]
               (when (get-in repo [policy :enabled])
                 (download! repo artifact file-name dest policy)))
@@ -224,9 +224,14 @@
   "Returns dest holding the timestamped build version, kept under its own
   name, cached or downloaded from repos, or nil when unavailable."
   [repos artifact version dest]
-  (let [build (str (fs/file (fs/parent dest) (coords/file-name (assoc artifact :version version))))]
+  (let [dir (str (fs/parent dest))
+        build-name (coords/file-name (assoc artifact :version version))
+        build (str (fs/file dir build-name))]
     (when (resolve-remote! repos artifact build :snapshots)
-      (copy-build! build dest))))
+      (copy-build! build dest)
+      (doseq [repo-key (disj (or (tracked-ids dir build-name) #{}) "")]
+        (record-remote! dir (str (fs/file-name dest)) repo-key))
+      dest)))
 
 (defn- resolve-snapshot!
   "Returns dest holding the build metadata/resolve-snapshot picks, or nil
@@ -241,10 +246,12 @@
 (defn resolve-file!
   "The artifact's file in the local repository, downloaded from the first
   repository that has it. nil when none does. A cached file from a
-  repository outside repos is used once one of repos has it too. A -SNAPSHOT
-  version follows the newest metadata, including the local repository's. A
-  timestamped build resolves as named."
+  repository outside repos is downloaded again. A -SNAPSHOT version follows
+  the newest metadata, including the local repository's. A timestamped build
+  resolves as named.
+  Throws if a coordinate is not usable in a path."
   [local-repo repos {:keys [version] :as artifact}]
+  (coords/validate! artifact)
   (let [dest (str (fs/path local-repo (coords/local-relative-path artifact)))]
     #_{:clj-kondo/ignore [:locking-suspicious-lock]}
     (locking (tracking/lock-for dest)

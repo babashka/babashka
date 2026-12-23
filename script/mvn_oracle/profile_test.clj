@@ -2,7 +2,7 @@
 ;; babashka.impl.mvn.pom's profile activation against maven-model-builder's
 ;; JdkVersionProfileActivatorTest, OperatingSystemProfileActivatorTest,
 ;; PropertyProfileActivatorTest, FileProfileActivatorTest and
-;; ComplexActivationTest (Maven 3.9.16),
+;; ComplexActivationTest (Maven 3.10.3),
 ;; the properties given instead of the JVM's.
 ;; Run: ./bb -cp resources/src/babashka script/mvn_oracle/profile_test.clj
 (ns profile-test

@@ -1,6 +1,6 @@
 #!/usr/bin/env bb
 ;; babashka.impl.mvn.version's ranges against maven-resolver-util's
-;; GenericVersionRangeTest and GenericVersionSchemeTest (1.9.27).
+;; GenericVersionRangeTest and GenericVersionSchemeTest (2.0.27).
 ;; Run: ./bb -cp resources/src/babashka script/mvn_oracle/range_test.clj
 (ns range-test
   (:require [babashka.impl.mvn.version :as version]

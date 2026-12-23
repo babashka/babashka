@@ -19,7 +19,8 @@
    "ejb-client" ["jar" "client"]
    "test-jar" ["jar" "tests"]
    "javadoc" ["jar" "javadoc"]
-   "java-source" ["jar" "sources"]})
+   "java-source" ["jar" "sources"]
+   "fatjar" ["jar" nil]})
 
 (defn type->extension [type]
   (or (first (get types type)) type))
@@ -82,6 +83,23 @@
   "Path of the artifact file in the local repository."
   [a]
   (str (version-dir a) "/" (local-file-name a)))
+
+(defn invalid-component?
+  "Returns true if s is .. or contains a slash, backslash, colon or control character."
+  [s]
+  (and (some? s)
+       (or (= ".." s)
+           (some? (re-find #"[/\\:\p{Cntrl}\x{80}-\x{9f}]" s)))))
+
+(defn validate!
+  "Throws if a coordinate is .. or contains a slash, backslash or colon, or if group has an empty segment."
+  [{:keys [group artifact version classifier extension]}]
+  (doseq [[tag s] [["groupId" group] ["artifactId" artifact] ["version" version]
+                   ["classifier" classifier] ["extension" extension]]
+          :when (and s (or (= ".." s) (re-find #"[/\\:]" s)))]
+    (throw (IllegalArgumentException. (str "Invalid " tag ": must not contain '..', '/', '\\' or ':': " s))))
+  (when (and (seq group) (some #(= "" %) (str/split group #"\." -1)))
+    (throw (IllegalArgumentException. (str "Invalid groupId: must not contain empty segments (leading, trailing or consecutive dots): " group)))))
 
 (defn version-range? [version]
   (boolean (when version (re-find #"\[|\(" version))))

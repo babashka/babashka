@@ -3,7 +3,7 @@
 The namespaces under `clojure/` are copied from these releases, licensed
 under the Eclipse Public License 1.0, see the header of each file:
 
-- org.clojure/tools.deps 0.31.1638, by Rich Hickey and Alex Miller
+- org.clojure/tools.deps 0.33.1664, by Rich Hickey and Alex Miller
 - org.clojure/tools.deps.edn 0.9.42, by Rich Hickey and Alex Miller
 - org.clojure/tools.gitlibs 2.6.217, by Rich Hickey and Alex Miller
 - io.github.clojure/tools.build 0.10.14, by Rich Hickey and Alex Miller

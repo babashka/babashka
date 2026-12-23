@@ -28,7 +28,7 @@
     (str (.toURI (fs/file dir)))))
 
 (deftest not-found-test
-  (is (= "The following artifacts could not be resolved: nope:nope:jar:1.0.0 (absent): Could not find artifact nope:nope:jar:1.0.0 in central (https://repo1.maven.org/maven2/)"
+  (is (= "The following artifacts could not be resolved: nope:nope:jar:1.0.0 (absent): Could not find artifact nope:nope:jar:1.0.0 in central (https://repo1.maven.org/maven2/) (additional failures: nope:nope:jar:1.0.0 from clojars: Could not find artifact nope:nope:jar:1.0.0 in clojars (https://repo.clojars.org/))"
          (failure '{:deps {nope/nope {:mvn/version "1.0.0"}}}))))
 
 (deftest unreachable-test
@@ -53,7 +53,7 @@
               "<settings><mirrors><mirror><id>bucket-mirror</id><url>https://repo.clojars.org/</url><mirrorOf>private</mirrorOf></mirror></mirrors></settings>")
         (System/setProperty "user.home" (str home))
         (try
-          (is (= "The following artifacts could not be resolved: nope:nope:jar:1.0.0 (absent): Could not find artifact nope:nope:jar:1.0.0 in central (https://repo1.maven.org/maven2/)"
+          (is (= "The following artifacts could not be resolved: nope:nope:jar:1.0.0 (absent): Could not find artifact nope:nope:jar:1.0.0 in central (https://repo1.maven.org/maven2/) (additional failures: nope:nope:jar:1.0.0 from bucket-mirror: Could not find artifact nope:nope:jar:1.0.0 in bucket-mirror (https://repo.clojars.org/); nope:nope:jar:1.0.0 from clojars: Could not find artifact nope:nope:jar:1.0.0 in clojars (https://repo.clojars.org/))"
                  (failure '{:deps {nope/nope {:mvn/version "1.0.0"}}
                             :mvn/repos {"private" {:url "s3://bucket/releases/"}}})))
           (finally (System/setProperty "user.home" real-home)))))))

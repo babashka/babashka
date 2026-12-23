@@ -185,8 +185,12 @@
     (testing "x-checksum-sha1 verifies the file without a request for b.jar.sha1"
       (is (= {:requests ["/b.jar"] :sidecars {".sha1" sha1} :err "Downloading: b.jar from \n"}
              (fetch-jar {"x-checksum-sha1" sha1} {} :fail))))
-    (testing "x-checksum-sha1 takes precedence over x-checksum-md5"
-      (is (= {".sha1" sha1} (:sidecars (fetch-jar {"x-checksum-md5" md5 "x-checksum-sha1" sha1} {} :fail)))))
+    (testing "x-checksum-sha1 and x-checksum-md5 write b.jar.sha1 and b.jar.md5"
+      (is (= {".sha1" sha1 ".md5" md5}
+             (:sidecars (fetch-jar {"x-checksum-md5" md5 "x-checksum-sha1" sha1} {} :fail)))))
+    (testing ":fail throws for a wrong x-checksum-md5 next to a correct x-checksum-sha1"
+      (is (thrown-with-msg? Exception #"expected 1{32} but is"
+                            (fetch-jar {"x-checksum-md5" (subs ones 8) "x-checksum-sha1" sha1} {} :fail))))
     (testing "x-checksum-md5 alone verifies the file and writes b.jar.md5"
       (is (= {:requests ["/b.jar"] :sidecars {".md5" md5}}
              (select-keys (fetch-jar {"x-checksum-md5" md5} {} :fail) [:requests :sidecars]))))

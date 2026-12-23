@@ -1,6 +1,6 @@
 #!/usr/bin/env bb
 ;; A POM's parent resolves from the repositories the POM declares, http: ones
-;; included, as in the JVM tools.deps 0.31.1646.
+;; included, as in the JVM tools.deps 0.33.1664.
 ;; Run: ./bb -cp resources/src/babashka script/mvn_oracle/pom_repositories_test.clj
 (ns pom-repositories-test
   (:require [babashka.fs :as fs]
@@ -53,6 +53,33 @@
           (finally
             (System/setProperty "user.home" real-home)
             (server/server-stop! stop)))))))
+
+(defn- coord-deps [dir lib]
+  (binding [*err* (java.io.StringWriter.)]
+    (session/with-session
+      (ext/coord-deps lib {:mvn/version "1"} :mvn
+                      {:mvn/repos {"local" {:url (str (.toURI (fs/file dir "repo")))}}
+                       :mvn/local-repo (str (fs/file dir (str (gensym "local"))))}))))
+
+(deftest configured-id-test
+  (testing "a declared repository with the configured id local is ignored"
+    (fs/with-temp-dir [dir {}]
+      (publish! (fs/file dir "other") "parent"
+                (pom "<groupId>p</groupId><artifactId>parent</artifactId><version>1</version><packaging>pom</packaging>"))
+      (publish! (fs/file dir "repo") "child"
+                (pom "<parent><groupId>p</groupId><artifactId>parent</artifactId><version>1</version></parent>"
+                     "<artifactId>child</artifactId>"
+                     "<repositories><repository><id>local</id><url>" (.toURI (fs/file dir "other")) "</url></repository></repositories>"))
+      (is (thrown-with-msg? Exception #"parent" (coord-deps dir 'p/child))))))
+
+(deftest relocation-test
+  (testing "a relocation to version ../2 fails"
+    (fs/with-temp-dir [dir {}]
+      (publish! (fs/file dir "repo") "moved"
+                (pom "<groupId>p</groupId><artifactId>moved</artifactId><version>1</version>"
+                     "<distributionManagement><relocation><version>../2</version></relocation></distributionManagement>"))
+      (is (thrown-with-msg? Exception #"^Invalid relocation version '../2' in artifact descriptor for p:moved:jar:1: not a valid artifact coordinate component$"
+                            (coord-deps dir 'p/moved))))))
 
 (let [{:keys [fail error]} (t/run-tests 'pom-repositories-test)]
   (System/exit (if (zero? (+ fail error)) 0 1)))

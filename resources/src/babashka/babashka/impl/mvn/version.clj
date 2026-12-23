@@ -1,6 +1,6 @@
 (ns babashka.impl.mvn.version
   "Maven version ordering, a port of GenericVersion from maven-resolver-util
-  1.9.27, the scheme tools.deps compares with; Apache License 2.0, see
+  2.0.27, the scheme tools.deps compares with; Apache License 2.0, see
   NOTICE.md. Items are maps of :kind and :value."
   {:no-doc true}
   (:require [clojure.string :as str]))
@@ -54,7 +54,7 @@
                   (let [c (.charAt s i)]
                     (if (or (= \. c) (= \- c) (= \_ c))
                       [(inc i) start i state false]
-                      (let [digit (Character/digit c 10)]
+                      (let [digit (if (<= 48 (int c) 57) (- (int c) 48) -1)]
                         (if (>= digit 0)
                           (cond
                             (= -1 state) [i start i state true]
@@ -132,9 +132,10 @@
       (let [a (nth these index)
             b (nth those index)]
         (if (not= (number-kind? a) (number-kind? b))
-          (if (= number (number-kind? a))
-            (compare-padding these index number)
-            (- (compare-padding those index number)))
+          (cond
+            (zero? index) (compare-items a b)
+            (= number (number-kind? a)) (compare-padding these index number)
+            :else (- (compare-padding those index number)))
           (let [rel (compare-items a b)]
             (if (zero? rel)
               (recur (inc index) (number-kind? a))

@@ -130,9 +130,7 @@
       (testing "an HTTPS:// repository URL goes through the tunnel"
         (is (= "pom" (http/fetch "HTTPS://repo.invalid/a.pom" (tunnel-opts port)))))
       (testing "HTTP 404 reports an absent file"
-        (is (nil? (http/fetch "https://repo.invalid/b.pom" (tunnel-opts port))))
-        (is (false? (http/exists? "https://repo.invalid/b.pom" (tunnel-opts port))))
-        (is (true? (http/exists? "https://repo.invalid/a.pom" (tunnel-opts port)))))
+        (is (nil? (http/fetch "https://repo.invalid/b.pom" (tunnel-opts port)))))
       (testing "sequential requests share a tunnel"
         (is (= 1 (count (filter #(= proxy-auth (:auth %)) @requests)))))
       (testing "20 parallel requests return the file"
@@ -175,7 +173,7 @@
   "Returns the file or the error message with PORT as the port of the proxy, and the number of CONNECT requests.
   interval is the retry interval in milliseconds."
   [refusals interval]
-  (System/setProperty "aether.connector.http.retryHandler.interval" (str interval))
+  (System/setProperty "aether.transport.http.retryHandler.interval" (str interval))
   (try
     (with-tunnel-proxy
       {:refusals refusals :handler (fn [_] {:status 200 :body "pom"})}
@@ -183,22 +181,20 @@
         [(try (http/fetch "https://repo.invalid/a.pom" (tunnel-opts port))
               (catch Exception e (str/replace (ex-message e) (str port) "PORT")))
          (count (filter :connect @requests))]))
-    (finally (System/clearProperty "aether.connector.http.retryHandler.interval"))))
+    (finally (System/clearProperty "aether.transport.http.retryHandler.interval"))))
 
 (deftest tunnel-refusal-test
-  (doseq [status [403 407 502]]
+  (doseq [status [403 407 500]]
     (testing (str "HTTP " status " to CONNECT fails after 1 request")
       (is (= [(str "HTTP " status " for https://repo.invalid/a.pom from proxy 127.0.0.1:PORT") 1]
              (fetch-with-refusals [{:status status}] 0)))))
-  (doseq [status [429 503]]
+  (doseq [status [429 502 503 504]]
     (testing (str "HTTP " status " to CONNECT opens another tunnel")
       (is (= ["pom" 2] (fetch-with-refusals [{:status status}] 0))))
     (testing (str "HTTP " status " to every CONNECT fails after 4 requests")
       (is (= [(str "HTTP " status " for https://repo.invalid/a.pom from proxy 127.0.0.1:PORT") 4]
              (fetch-with-refusals (repeat 4 {:status status}) 0)))))
   (testing "Retry-After of a refusal takes precedence over the retry interval"
-    (is (= ["HTTP 503 for https://repo.invalid/a.pom from proxy 127.0.0.1:PORT" 1]
-           (fetch-with-refusals [{:status 503}] 400000)))
     (is (= ["pom" 2]
            (fetch-with-refusals [{:status 503 :headers {"Retry-After" "0"}}] 400000))))
   (testing "a redirect from the proxy is not followed"

@@ -12,8 +12,24 @@
             [clojure.tools.deps.util.session :as session])
   (:import [java.security MessageDigest]))
 
+(defn- check-tokens!
+  "Throws if a version in root is .. or contains a slash, backslash, colon or control character."
+  [root]
+  (let [versioning (x/child root "versioning")
+        snapshot (x/child versioning "snapshot")]
+    (doseq [token (concat [(x/child-text root "version")
+                           (x/child-text versioning "latest")
+                           (x/child-text versioning "release")
+                           (x/child-text snapshot "timestamp")]
+                          (map x/text (some-> (x/child versioning "versions") (x/children "version")))
+                          (map #(x/child-text % "value")
+                               (some-> (x/child versioning "snapshotVersions") (x/children "snapshotVersion"))))]
+      (when (coords/invalid-component? token)
+        (throw (ex-info (str "Metadata contains an invalid version token: '" token "'") {:token token}))))))
+
 (defn- parse-artifact-metadata [s]
   (let [root (x/parse s)
+        _ (check-tokens! root)
         versioning (x/child root "versioning")]
     {:latest (x/child-text versioning "latest")
      :release (x/child-text versioning "release")
@@ -26,6 +42,7 @@
   and :snapshot-versions with :classifier, :extension, :value and :updated."
   [s]
   (let [root (x/parse s)
+        _ (check-tokens! root)
         versioning (x/child root "versioning")
         snapshot (x/child versioning "snapshot")]
     {:last-updated (x/child-text versioning "lastUpdated")
@@ -228,6 +245,7 @@
   nature is :release-or-snapshot by default, or :release."
   ([local-repo repos artifact] (versions local-repo repos artifact :release-or-snapshot))
   ([local-repo repos artifact nature]
+   (coords/validate! artifact)
    (let [rel (coords/artifact-dir artifact)
          installed (let [f (fs/file local-repo rel "maven-metadata-local.xml")]
                      (when (fs/exists? f)

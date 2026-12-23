@@ -203,6 +203,13 @@
       (is (= {"Private-Token" "t"} (:headers (repo/remote-repo s ["private" {:url "https://private.example.com/"}]))))
       (is (nil? (:headers (repo/remote-repo s ["other" {:url "https://other.example.com/"}])))))))
 
+(deftest server-aliases-test
+  (testing "the aliases b and c have the credentials of server a"
+    (let [{:keys [servers]} (settings/parse (str "<settings><servers><server><id>a</id><username>u</username><password>p</password>"
+                                                 "<aliases><alias>b</alias><alias>c</alias></aliases></server></servers></settings>"))]
+      (is (= #{"a" "b" "c"} (set (keys servers))))
+      (is (= {:username "u" :password "p"} (servers "a") (servers "b") (servers "c"))))))
+
 (deftest server-credentials-test
   (let [s (settings/parse (str "<settings><servers>"
                                "<server><id>key</id><privateKey>/k</privateKey><passphrase>pp</passphrase></server>"

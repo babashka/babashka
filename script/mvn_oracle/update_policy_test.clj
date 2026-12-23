@@ -1,5 +1,5 @@
 #!/usr/bin/env bb
-;; Metadata update policies and transfer status tests for Maven Resolver 1.9.27 compatibility.
+;; Metadata update policies and transfer status tests for Maven Resolver 2.0.27 compatibility.
 ;; Run: ./bb -cp resources/src/babashka script/mvn_oracle/update_policy_test.clj
 (ns update-policy-test
   (:require [babashka.fs :as fs]
@@ -124,6 +124,23 @@
       (spit (fs/file local "g/a/maven-metadata-local.xml") "not xml")
       (is (= {:version "1.0-SNAPSHOT" :repo :none} (metadata/resolve-snapshot local [repo] art)))
       (is (= [] (:versions (metadata/versions local [repo] art)))))))
+
+(deftest invalid-token-test
+  (let [remote (fs/file dir "remote-token")
+        _ (fs/create-dirs (fs/file remote "g/a"))
+        policy {:enabled true :update :always :checksum :ignore}
+        repo {:id "token" :url (str (.toURI remote)) :snapshots policy :releases policy}
+        versions (fn [versioning]
+                   (spit (fs/file remote "g/a/maven-metadata.xml") (str "<metadata><versioning>" versioning "</versioning></metadata>"))
+                   (:versions (metadata/versions (str (fs/file dir (str (gensym "local-token")))) [repo]
+                                                 {:group "g" :artifact "a" :version "1" :extension "jar"})))]
+    (testing "metadata with version 1..0 lists 1..0 and 1"
+      (is (= ["1" "1..0"] (sort (versions "<versions><version>1</version><version>1..0</version></versions>")))))
+    (doseq [token [".." "../1" "1/2" "1\\2" "1:2"]]
+      (testing (str "metadata with version " token " lists no versions")
+        (is (= [] (versions (str "<versions><version>1</version><version>" token "</version></versions>"))))))
+    (testing "metadata with latest ../1 lists no versions"
+      (is (= [] (versions "<latest>../1</latest><versions><version>1</version></versions>"))))))
 
 (deftest metadata-nature-test
   (let [local (str (fs/file dir "local-nature"))

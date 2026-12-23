@@ -1,5 +1,5 @@
 #!/usr/bin/env bb
-;; babashka.deps.maven, against tools.deps 0.31.1646 on the JVM.
+;; babashka.deps.maven, against tools.deps 0.33.1664 on the JVM.
 ;; Run: CLOJURE_CLI_ALLOW_HTTP_REPO=true ./bb -cp resources/src/babashka script/mvn_oracle/deps_maven_test.clj
 (ns deps-maven-test
   (:require [babashka.deps.maven :as mvn]
@@ -108,10 +108,9 @@
             (try (ext/coord-deps 'acme/child {:mvn/version "1"} :mvn {:mvn/repos {"nexus" {:url url}}
                                                                       :mvn/local-repo (new-local)})
                  (catch Exception _)))))
-      (let [elsewhere (filter #(str/starts-with? (first %) "/elsewhere/") @seen)]
-        (testing "a POM-declared repository with the same id receives no Authorization header"
-          (is (seq elsewhere))
-          (is (not-any? second elsewhere)))))))
+      (testing "a POM-declared repository with the same id receives no request"
+        (is (seq @seen))
+        (is (not-any? #(str/starts-with? (first %) "/elsewhere/") @seen))))))
 
 (deftest worker-threads-test
   (with-repository

@@ -112,13 +112,14 @@
           (get (swap! tunnels #(merge {proxy tunnel} %)) proxy)))))
 
 ;; The bundled tools.deps; script/vendor_bundled_sources.clj keeps it current.
-(def ^:private tools-deps-version "0.33.1655")
+(def ^:private tools-deps-version "0.33.1664")
 
 (defn- user-agent
-  "Returns the aether.connector.userAgent system property, or
-  babashka/<version> tools.deps/<version> by default."
+  "Returns the user agent from the system property aether.transport.http.userAgent or
+  aether.connector.userAgent, or babashka/<version> tools.deps/<version> by default."
   []
-  (or (System/getProperty "aether.connector.userAgent")
+  (or (System/getProperty "aether.transport.http.userAgent")
+      (System/getProperty "aether.connector.userAgent")
       (str "babashka/" (or (System/getProperty "babashka.version") "unknown")
            " tools.deps/" tools-deps-version)))
 
@@ -154,18 +155,18 @@
 
 (defn- retry-config
   "Returns the :count, :interval, :interval-max and :codes of the retries for repo-id.
-  Reads the aether.connector.http.retryHandler system properties, each overridable per repository with a .<repo-id> suffix.
+  Reads the aether.transport.http.retryHandler system properties, each overridable per repository with a .<repo-id> suffix.
   Throws IllegalArgumentException for a negative number or a code that is not an integer."
   [repo-id]
-  (let [prefix "aether.connector.http.retryHandler."
+  (let [prefix "aether.transport.http.retryHandler."
         cnt (config-long (str prefix "count") repo-id 3)
         interval (config-long (str prefix "interval") repo-id 5000)
         interval-max (config-long (str prefix "intervalMax") repo-id 300000)
         codes-key (str prefix "serviceUnavailable")
-        codes (or (first (config-values codes-key repo-id)) "429,503")]
-    (doseq [[n v] [["retryCount" cnt] ["retryInterval" interval] ["retryIntervalMax" interval-max]]]
+        codes (or (first (config-values codes-key repo-id)) "429,502,503,504")]
+    (doseq [[n v] [["count" cnt] ["interval" interval] ["intervalMax" interval-max]]]
       (when (neg? v)
-        (throw (IllegalArgumentException. (str n " must be >= 0")))))
+        (throw (IllegalArgumentException. (str prefix n " value must be >= 0")))))
     {:count cnt
      :interval interval
      :interval-max interval-max
@@ -198,17 +199,16 @@
           http-date-patterns)))
 
 (defn- retry-wait
-  "Returns the milliseconds to wait before attempt n+1 of a request, or nil if the wait exceeds :interval-max.
+  "Returns the milliseconds to wait before attempt n+1 of a request, at most :interval-max.
   retry-after is the Retry-After header in seconds or as an HTTP date, or nil if absent.
   Without a readable retry-after the wait is n times :interval."
   [retry-after n {:keys [interval interval-max]}]
-  (let [wait (or (when retry-after
+  (min interval-max
+       (or (when retry-after
                    (if (str/includes? retry-after ":")
                      (some-> (parse-http-date retry-after) (- (System/currentTimeMillis)) (max 0))
                      (some-> (parse-long retry-after) (* 1000))))
-                 (* n interval))]
-    (when (<= wait interval-max)
-      wait)))
+                 (* n interval))))
 
 ;; HttpTimeoutException is the JDK client's counterpart of a socket timeout.
 (def ^:private final-failures
@@ -368,19 +368,6 @@
         (#{404 410} status) nil
         :else (throw (status-error url response))))))
 
-(defn exists?
-  "Whether url exists, checked with a HEAD request like Aether's existence
-  check, or on disk for a file: URL."
-  [url opts]
-  (if (file-url? url)
-    (fs/exists? (file-url->path url))
-    (let [{:keys [status] :as response} (request! :head url (assoc (request-opts opts) :as :string
-                                                      :repo-id (:repo-id opts) :repo-url (:repo-url opts) :label (:label opts)))]
-      (cond
-        (= 200 status) true
-        (#{404 410} status) false
-        :else (throw (status-error url response))))))
-
 (defn- included-checksums
   "Returns the checksums in the response headers of a file as [extension algorithm checksum] vectors, sha1 first.
   The x-checksum-sha1 and x-checksum-md5 headers take precedence over x-goog-meta-checksum-sha1 and x-goog-meta-checksum-md5, which take precedence over SHA1{...} in the ETag."
@@ -460,26 +447,31 @@
         [[".sha1" "SHA-1"] [".md5" "MD5"]]))
 
 (defn- verify
-  "Checks a downloaded file against the first included checksum, or against the checksum published next to url if included is empty.
+  "Checks a downloaded file against every included checksum, or against the checksum published next to url if included is empty.
   Returns nil under the :ignore policy.
-  Returns a map with :ext and :checksum of the published checksum, if any.
+  Returns a map with the published :checksums by file extension.
   The map has :message and :data if the file fails the check, and :retry true for a checksum mismatch."
   [url file included {:keys [checksum label] :or {checksum :warn} :as opts}]
   (when-not (= :ignore checksum)
-    (let [[ext algorithm expected] (or (first included) (remote-checksum url opts))
-          actual (when expected (digest algorithm file))]
+    (let [published (or (seq included) (some-> (remote-checksum url opts) vector))
+          checksums (into {} (map (fn [[ext _ checksum]] [ext checksum])) published)
+          mismatch (some (fn [[_ algorithm expected]]
+                           (let [actual (digest algorithm file)]
+                             (when-not (.equalsIgnoreCase ^String expected actual)
+                               {:url url :expected expected :actual actual})))
+                         published)]
       (cond
-        (nil? expected)
+        (empty? published)
         {:message (str "Checksum validation failed for " label ", no checksums available")
          :data {:url url}}
 
-        (not (.equalsIgnoreCase ^String expected actual))
-        {:ext ext :checksum expected :retry true
-         :message (str "Checksum validation failed for " label ", expected " expected " but is " actual)
-         :data {:url url :expected expected :actual actual}}
+        mismatch
+        {:checksums checksums :retry true
+         :message (str "Checksum validation failed for " label ", expected " (:expected mismatch) " but is " (:actual mismatch))
+         :data mismatch}
 
         :else
-        {:ext ext :checksum expected}))))
+        {:checksums checksums}))))
 
 (defn temp-file
   "Returns a path next to file named file.<random>.tmp."
@@ -520,7 +512,7 @@
 
 (defn download!
   "Downloads url to dest atomically and verifies the checksum using opts.
-  Writes the published checksum of an accepted file next to dest, as dest.sha1 or dest.md5.
+  Writes the published checksums of an accepted file next to dest, as dest.sha1 and dest.md5.
   Returns dest, or nil when the file is absent.
   opts: :auth [user pass], :proxy, :headers, :checksum :warn/:fail/:ignore, :repo-id,
   :repo-url and :label for messages."
@@ -529,9 +521,9 @@
         tmp (temp-file dest)]
     (fs/create-dirs (fs/parent dest))
     (try
-      (when-let [{:keys [ext checksum]} (fetch-verified url tmp opts)]
+      (when-let [{:keys [checksums]} (fetch-verified url tmp opts)]
         (move-into-place! tmp dest)
-        (when checksum
+        (doseq [[ext checksum] checksums]
           (let [sidecar (str dest ext)
                 tmp (temp-file sidecar)]
             (spit tmp checksum)

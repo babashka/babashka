@@ -1,5 +1,5 @@
 ;; Writes models/expected.edn from tools.deps on the JVM, for deps_maven_test.clj.
-;; Run: clojure -Sdeps '{:deps {org.clojure/tools.deps {:mvn/version "0.31.1646"}}}' -M script/mvn_oracle/models_jvm.clj
+;; Run: clojure -Sdeps '{:deps {org.clojure/tools.deps {:mvn/version "0.33.1664"}}}' -M script/mvn_oracle/models_jvm.clj
 (ns models-jvm
   (:require [clojure.java.io :as io]
             [clojure.pprint :as pprint]

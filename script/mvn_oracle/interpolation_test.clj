@@ -1,6 +1,6 @@
 #!/usr/bin/env bb
 ;; babashka.impl.mvn.pom's interpolation against the cases of
-;; maven-model-builder's AbstractModelInterpolatorTest (Maven 3.9.16) that
+;; maven-model-builder's AbstractModelInterpolatorTest (Maven 3.10.3) that
 ;; concern what resolution reads: versions, properties, repository urls.
 ;; Run: ./bb -cp resources/src/babashka script/mvn_oracle/interpolation_test.clj
 (ns interpolation-test
@@ -62,6 +62,47 @@
     (is (= "${DOES_NOT_EXIST}" (property (model "<properties><p>${DOES_NOT_EXIST}</p></properties>") "p"))))
   (testing "a property chain resolves through every step"
     (is (= "1.2.3" (property (model "<properties><a>1.2.3</a><b>${a}</b><c>${b}</c></properties>") "c")))))
+
+(defn- with-property [k v f]
+  (System/setProperty k v)
+  (try (f) (finally (System/clearProperty k))))
+
+(deftest external-test
+  (let [external (fn [body]
+                   (pom/effective-model (pom/parse (str "<project><groupId>g</groupId><artifactId>a</artifactId><version>1</version>" body "</project>"))
+                                        {:read-pom (constantly nil) :cache (atom {}) :external true}))
+        resolved (fn [expression] (property (external (str "<properties><p>" expression "</p></properties>")) "p"))
+        file-profile (str "<profiles><profile><id>f</id><activation><activeByDefault>true</activeByDefault><file><missing>/none</missing></file></activation>"
+                          "<properties><q>1</q></properties></profile></profiles>")]
+    (testing "${env.PATH}, ${user.home} and ${bb.test} stay literal"
+      (with-property "bb.test" "1"
+        #(doseq [expression ["${env.PATH}" "${user.home}" "${bb.test}"]]
+           (is (= expression (resolved expression))))))
+    (testing "${java.version}, ${os.name}, ${maven.bb.test}, ${revision} and ${file.separator} resolve"
+      (is (= (System/getProperty "java.version") (resolved "${java.version}")))
+      (is (= (System/getProperty "os.name") (resolved "${os.name}")))
+      (is (= (System/getProperty "file.separator") (resolved "${file.separator}")))
+      (with-property "maven.bb.test" "1" #(is (= "1" (resolved "${maven.bb.test}"))))
+      (with-property "revision" "2" #(is (= "2" (resolved "${revision}")))))
+    (testing "${maven.repo.central} is the URL of Maven Central by default"
+      (is (= "https://repo.maven.apache.org/maven2" (resolved "${maven.repo.central}"))))
+    (testing "a profile with a file activation is inactive"
+      (is (nil? (property (external file-profile) "q"))))
+    (testing "maven.model.dependencyInterpolation.full true resolves ${user.home} and activates the file profile"
+      (with-property "maven.model.dependencyInterpolation.full" "true"
+        (fn []
+          (is (= (System/getProperty "user.home") (resolved "${user.home}")))
+          (is (= "1" (property (external file-profile) "q"))))))
+    (testing "a BOM imported by a local POM leaves ${user.home} literal"
+      (let [bom (str "<project><groupId>g</groupId><artifactId>bom</artifactId><version>1</version><dependencyManagement>"
+                     (dep "${user.home}") "</dependencyManagement></project>")
+            local (str "<dependencyManagement><dependencies><dependency><groupId>g</groupId><artifactId>bom</artifactId><version>1</version>"
+                       "<type>pom</type><scope>import</scope></dependency></dependencies></dependencyManagement>"
+                       "<dependencies><dependency><groupId>g</groupId><artifactId>a</artifactId></dependency></dependencies>")]
+        (is (= "${user.home}"
+               (dep-version (pom/effective-model
+                             (pom/parse (str "<project><groupId>g</groupId><artifactId>l</artifactId><version>1</version>" local "</project>"))
+                             {:read-pom (constantly bom) :cache (atom {}) :basedir "/none"}))))))))
 
 (deftest basedir-test
   (testing "testBasedir"
