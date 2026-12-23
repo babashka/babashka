@@ -19,10 +19,6 @@ Thanks to all [sponsors](https://github.com/sponsors/borkdude) who make this wor
 ## Unreleased
 
 - Support `proxy` of `java.net.Socket` and `javax.net.ssl.SSLSocketFactory`
-- Fix HTTP 407 from a proxy with a password when `add-deps` runs after an HTTP request
-- Resolving dependencies through a proxy with a password no longer sets the `jdk.http.auth.tunneling.disabledSchemes` system property
-- Send a wrong proxy password once instead of 16 times when downloading a dependency, and include the HTTP 407 in the error
-- Do not send the proxy password to an `http://` repository that answers HTTP 401
 - Fix `instance?` with an imported `clojure.core.async.impl.protocols.ReadPort`, which returned `false` for every channel
 - Bump `process` to `0.6.27`
 - Fix calling methods on the `JarURLConnection`, `JarFile` and `JarEntry` of a `jar:` URL
@@ -38,15 +34,25 @@ Thanks to all [sponsors](https://github.com/sponsors/borkdude) who make this wor
 - The GraalVM bump removes five root certificates, except on macOS amd64: emSign Root CA G1 and G2, emSign ECC Root CA G3, AAA Certificate Services and LuxTrust Global Root
 - Fix a segfault when creating a `babashka.ffi` callback on Linux aarch64 with a recent CPU
 - Bump `tools.deps` to `0.33.1664`
-- The POM of a dependency no longer reads environment variables, or system properties outside `java.*`, `os.*` and `maven.*`, except `revision`, `changelist`, `sha1` and the separators
-- Ignore profiles activated by a file in the POM of a dependency
-- Set the system property `maven.model.dependencyInterpolation.full` to `true` to restore both
-- Ignore a repository declared in a POM if its id is already configured
-- Reject a Maven coordinate that contains `..`, `/`, `\` or `:`
-- Download a cached dependency again if it came from a repository that is not configured
-- The bb resolver also retries HTTP 502 and HTTP 504. The system properties are now named `aether.transport.http.retryHandler.*`
-- Support `aliases` of a `server` in `settings.xml`
-- Version ranges and `LATEST` use the less frequent `:update` policy of `:releases` and `:snapshots`. Set the system property `aether.remoteRepositoryManager.natureMergeWeakestUpdatePolicy` to `true` to use the more frequent one
+- Dep resolution improvements
+  - <details>
+    <summary>Details:</summary>
+
+    - The POM of a dependency no longer reads environment variables, or system properties outside `java.*`, `os.*` and `maven.*`, except `revision`, `changelist`, `sha1` and the separators
+    - Ignore profiles activated by a file in the POM of a dependency
+    - Set the system property `maven.model.dependencyInterpolation.full` to `true` to restore both
+    - Ignore a repository declared in a POM if its id is already configured
+    - Reject a Maven coordinate that contains `..`, `/`, `\` or `:`
+    - Download a cached dependency again if it came from a repository that is not configured
+    - The bb resolver also retries HTTP 502 and HTTP 504. The system properties are now named `aether.transport.http.retryHandler.*`
+    - Support `aliases` of a `server` in `settings.xml`
+    - Version ranges and `LATEST` use the less frequent `:update` policy of `:releases` and `:snapshots`. Set the system property `aether.remoteRepositoryManager.natureMergeWeakestUpdatePolicy` to `true` to use the more frequent one
+    - Fix HTTP 407 from a proxy with a password when `add-deps` runs after an HTTP request
+    - Resolving dependencies through a proxy with a password no longer sets the `jdk.http.auth.tunneling.disabledSchemes` system property
+    - Send a wrong proxy password once instead of 16 times when downloading a dependency, and include the HTTP 407 in the error
+    - Do not send the proxy password to an `http://` repository that answers HTTP 401
+
+    </details>
 
 ### News
 
