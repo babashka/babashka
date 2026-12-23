@@ -14,7 +14,9 @@
 ;; Currently we use GraalVM java19-20.1.0
 
 (ns bump-graal-version
-  (:require [clojure.string :as str]
+  (:require [babashka.http-client :as http]
+            [cheshire.core :as json]
+            [clojure.string :as str]
             [clojure.tools.cli :as cli]))
 
 (defn display-help []
@@ -54,7 +56,7 @@
 ;; OR
 ;;
 ;; We could have them as environment variables
-(def current-graal-version "25.0.4")
+(def current-graal-version "25.6.5.1")
 
 (def cl-options
   [["-g" "--graal VERSION" "graal version"]
@@ -82,6 +84,19 @@
            (finally
              (println "Done with : " file))))))
 
+(defn print-artifacts
+  "Prints the url and sha256 of each Linux build of version, for script/install-graalvm."
+  [version]
+  (doseq [arch ["amd64" "aarch64"]
+          :let [resp (http/get "https://gds.oracle.com/api/20220101/artifacts"
+                               {:query-params {"productId" "D53FAE8052773FFAE0530F15000AA6C6"
+                                               "displayName" "Oracle GraalVM"
+                                               "status" "PUBLISHED"
+                                               "metadata" ["isBase:True" "edition:ee" "os:linux"
+                                                           (str "arch:" arch) (str "version:" version)]}})]
+          {:keys [id checksum]} (:items (json/parse-string (:body resp) true))]
+    (println (str "linux-" arch) (str "https://gds.oracle.com/api/20220101/artifacts/" id "/content") checksum)))
+
 (defn show-error
   [err-version]
   (println "This is not a valid version: " err-version))
@@ -95,7 +110,9 @@
       (if (is-valid-bump? new-graal-version nil)
         (do
           (println "Performing Graal bump...")
-          (bump-current current-graal-version new-graal-version))
+          (bump-current current-graal-version new-graal-version)
+          (println "Update the urls and checksums in script/install-graalvm:")
+          (print-artifacts new-graal-version))
         (show-error new-graal-version)))))
 
 (exec-script cl-args)

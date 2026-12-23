@@ -2,13 +2,13 @@
 
 set -euo pipefail
 
+# shellcheck source=script/fetch_tarball.sh
+. "$(dirname "${BASH_SOURCE[0]:-$0}")/fetch_tarball.sh"
+
 INSTALL_DIR="${1:-$HOME}"
 
 # On a bump: check if -H:DisableIntrinsics=Math.cbrt in native-image.properties can go, see https://github.com/babashka/babashka/issues/2334
-GRAALVM_VERSION="${GRAALVM_VERSION:-25.0.4}"
-
-# the download URL is grouped by feature version, e.g. 25 for 25.0.4
-GRAALVM_FEATURE_VERSION="${GRAALVM_VERSION%%.*}"
+GRAALVM_VERSION="${GRAALVM_VERSION:-25.6.5.1}"
 
 GRAALVM_PLATFORM=$BABASHKA_PLATFORM
 
@@ -21,19 +21,43 @@ case "${BABASHKA_ARCH:-}" in
         ;;
 esac
 
+# On a bump: script/bump_graal_version.clj prints the new urls and checksums
+case "$GRAALVM_VERSION-$GRAALVM_PLATFORM-$GRAALVM_ARCH" in
+    25.6.5.1-linux-x64)
+        DOWNLOAD_URL="https://gds.oracle.com/api/20220101/artifacts/B1AE3FA62E4D42888C5856CA8A376608/content"
+        GRAALVM_SHA256="c258365739c022ee2189bc83dac72c3627f34cb0b02668e4bd3969380ed54b69"
+        ;;
+    25.6.5.1-linux-aarch64)
+        DOWNLOAD_URL="https://gds.oracle.com/api/20220101/artifacts/E25CE75067A2460E95EC823C57718F71/content"
+        GRAALVM_SHA256="aa02942ba8a8860e330737919d5b77c28489fc56661d500bdb1436ab96d11799"
+        ;;
+    25.0.1-macos-x64)
+        DOWNLOAD_URL="https://download.oracle.com/graalvm/25/archive/graalvm-jdk-25.0.1_macos-x64_bin.tar.gz"
+        GRAALVM_SHA256="a762ca1d9a163e32790b9286f3af4c16369729ff27999d8dbab60d7be16cff2f"
+        ;;
+    *)
+        echo "install-graalvm: no pinned GraalVM $GRAALVM_VERSION for $GRAALVM_PLATFORM-$GRAALVM_ARCH" >&2
+        exit 1
+        ;;
+esac
+
 GRAALVM_DIR_NAME="graalvm-$GRAALVM_VERSION"
-GRAALVM_FILENAME="graalvm-jdk-${GRAALVM_VERSION}_${GRAALVM_PLATFORM}-${GRAALVM_ARCH}_bin.tar.gz"
-DOWNLOAD_URL="https://download.oracle.com/graalvm/${GRAALVM_FEATURE_VERSION}/archive/${GRAALVM_FILENAME}"
+GRAALVM_FILENAME="graalvm-${GRAALVM_VERSION}_${GRAALVM_PLATFORM}-${GRAALVM_ARCH}_bin.tar.gz"
 
 pushd "$INSTALL_DIR" >/dev/null
 
 if ! [ -d "$GRAALVM_DIR_NAME" ]; then
     echo "Downloading GraalVM $GRAALVM_PLATFORM-$GRAALVM_ARCH-$GRAALVM_VERSION on '$PWD'..."
     echo "$DOWNLOAD_URL"
-    curl --fail -LO "$DOWNLOAD_URL"
-    ls -la
+    curl --fail --retry 4 --retry-delay 2 -L -o "$GRAALVM_FILENAME" "$DOWNLOAD_URL"
+    actual="$(tarball_sha256 "$GRAALVM_FILENAME")"
+    if [ "$actual" != "$GRAALVM_SHA256" ]; then
+        echo "install-graalvm: $GRAALVM_FILENAME has sha256 $actual, expected $GRAALVM_SHA256" >&2
+        exit 1
+    fi
     mkdir "$GRAALVM_DIR_NAME"
-    tar xzvf "$GRAALVM_FILENAME" -C "$GRAALVM_DIR_NAME" --strip-components 1
+    tar xzf "$GRAALVM_FILENAME" -C "$GRAALVM_DIR_NAME" --strip-components 1
+    rm "$GRAALVM_FILENAME"
     ls -la "$GRAALVM_DIR_NAME"
 fi
 

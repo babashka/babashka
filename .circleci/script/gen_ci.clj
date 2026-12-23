@@ -5,7 +5,7 @@
    [clojure.string :as str]
    [flatland.ordered.map :refer [ordered-map]]))
 
-(def graalvm-version "25.0.4")
+(def graalvm-version "25.6.5.1")
 
 ;; Oracle publishes no macOS x64 build after 25.0.1
 (def macos-amd64-graalvm-version "25.0.1")
