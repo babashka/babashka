@@ -110,14 +110,53 @@
                              (some-> (x/child p "executions") (x/children "execution")))})
                     (some-> (x/child el "plugins") (x/children "plugin")))}))
 
+(defn- raw-key
+  "Returns the texts of el's children joined with a colon. tags is a sequence
+  of a tag and the value if that child is absent, or nil to leave it out."
+  [el tags]
+  (->> (for [[tag default] tags]
+         (if-let [c (x/child el tag)] (or (x/text c) "") default))
+       (remove nil?)
+       (str/join ":")))
+
+(defn- first-duplicate [ks]
+  (second (reduce (fn [[seen] k]
+                    (if (contains? seen k) (reduced [seen k]) [(conj seen k)]))
+                  [#{}]
+                  ks)))
+
+(def ^:private unique-declarations
+  (let [dependency [["groupId"] ["artifactId"] ["type" "jar"] ["classifier"]]
+        plugin [["groupId" "org.apache.maven.plugins"] ["artifactId"]]]
+    [[["dependencies"] "dependency" dependency]
+     [["dependencyManagement" "dependencies"] "dependency" dependency]
+     [["build" "plugins"] "plugin" plugin]
+     [["build" "pluginManagement" "plugins"] "plugin" plugin]]))
+
+(defn- check-duplicates
+  "Throws an ex-info with :type ::invalid if the POM or one of its profiles
+  declares a dependency or plugin twice."
+  [root]
+  (doseq [[prefix el] (cons ["" root]
+                            (for [p (x/children (x/child root "profiles") "profile")]
+                              [(str "profiles.profile[" (or (x/child-text p "id") "default") "].") p]))
+          [path tag tags] unique-declarations
+          :let [duplicate (first-duplicate (map #(raw-key % tags) (x/children (reduce x/child el path) tag)))]
+          :when duplicate]
+    (throw (ex-info (str "'" prefix (str/join "." path) "." tag "' must be unique but found duplicate " duplicate ".")
+                    {:type ::invalid}))))
+
 (defn parse
-  "The raw model of a POM. Throws ex-info with :type ::unreadable when the
-  text does not parse."
-  [s]
+  "Returns the raw model of a POM.
+  Throws an ex-info with :type ::unreadable if the text does not parse.
+  Throws an ex-info with :type ::invalid if strict is true and the POM
+  declares a dependency or plugin twice."
+  [s & {:keys [strict]}]
   (let [root (try (x/parse s)
                   (catch Exception e
                     (throw (ex-info (ex-message e) {:type ::unreadable} e))))
         parent (x/child root "parent")]
+    (when strict (check-duplicates root))
     (merge (gav root)
            {:model-version (x/child-text root "modelVersion")
             :packaging (or (x/child-text root "packaging") "jar")
@@ -456,7 +495,7 @@
   repository are cached, a parent on disk is read again. A parent version
   range matches a parent on disk first, otherwise resolve-version picks the
   version. Each model's :parent holds the version used."
-  [raw {:keys [read-pom resolve-version basedir cache] :as ctx}]
+  [raw {:keys [read-pom resolve-version basedir cache external] :as ctx}]
   (loop [model (inject-profiles raw ctx)
          dir basedir
          file (when basedir (str (fs/file basedir "pom.xml")))
@@ -480,7 +519,7 @@
                         (read parent)
                         (when (and resolve-version (coords/version-range? (:version parent)))
                           (read (assoc parent :version (resolve-version parent (:repositories model))))))
-              parent-raw (or (:raw found) (some-> (:text found) parse))
+              parent-raw (or (:raw found) (some-> (:text found) (parse :strict (and (some? (:basedir found)) (not external)))))
               parent-dir (:basedir found)]
           (when-not parent-raw
             (throw (ex-info (str "Could not find parent POM " (:group parent) ":" (:artifact parent) ":" (:version parent))
@@ -537,6 +576,23 @@
               dep))
           deps)))
 
+(defn- check-names
+  "Throws an ex-info with :type ::invalid if the version of the model or the
+  id of one of its repositories is not allowed."
+  [{:keys [version repositories]}]
+  (let [invalid! (fn [field message]
+                   (throw (ex-info (str "'" field "' " message) {:type ::invalid})))
+        check (fn [field value]
+                (when (some (set "\\/:\"<>|?*") value)
+                  (invalid! field (str "must not contain any of these characters \\/:\"<>|?* but is '" value "'."))))]
+    (check "version" version)
+    (when (and version (str/ends-with? version "SNAPSHOT") (not (str/ends-with? version "-SNAPSHOT")))
+      (invalid! "version" (str "must end with -SNAPSHOT but is '" version "'.")))
+    (doseq [{:keys [id]} repositories]
+      (check "repositories.repository.id" id)
+      (when (= "local" id)
+        (invalid! "repositories.repository.id" "must not be 'local'.")))))
+
 (defn effective-model
   "The effective model for a raw one. ctx: :read-pom, a function of a gav
   map and the repositories the POM declares that returns POM text, a map of
@@ -546,8 +602,10 @@
   :cache, an atom, :basedir for a local POM, :external, true for a POM from
   a repository, and :coords, the gav map the POM was requested with. The
   cache keys on :coords, or on :basedir and :pom-file for a local POM.
-  Without either the model is not cached."
-  [raw {:keys [cache basedir coords pom-file] :as ctx}]
+  Without either the model is not cached.
+  Throws an ex-info with :type ::invalid if :external is not true and the
+  version or a repository id is not allowed."
+  [raw {:keys [cache basedir coords pom-file external] :as ctx}]
   (let [k (cond coords [:effective (gav-key coords)]
                 basedir [:effective-local basedir pom-file])]
     (or (when k (get @cache k))
@@ -560,6 +618,7 @@
               model (-> model
                         (assoc :dependency-management managed)
                         (update :dependencies apply-management managed))]
+          (when-not external (check-names model))
           (when k (swap! cache assoc k model))
           model))))
 

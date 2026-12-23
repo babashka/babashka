@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>m</groupId><artifactId>duplicate-plugin</artifactId><version>1</version>
+  <build><plugins>
+    <plugin><groupId>foo</groupId><artifactId>plugin</artifactId><version>1</version></plugin>
+    <plugin><groupId>foo</groupId><artifactId>plugin</artifactId><version>1</version></plugin>
+  </plugins></build>
+</project>

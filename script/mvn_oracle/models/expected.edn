@@ -1,10 +1,18 @@
-{"duplicate-dependency/pom.xml"
- {:deps [[foo/core {:mvn/version "1.1.0", :scope "compile"}]],
+{"dependency-with-classifier/pom.xml"
+ {:deps
+  [[foo/core {:mvn/version "1.0.0", :scope "compile"}]
+   [foo/core$extra {:mvn/version "1.0.0", :scope "compile"}]],
   :repos
   {"central"
    {:url "https://repo.maven.apache.org/maven2",
     :snapshots {:enabled false}}},
   :repo-order ["central"]},
+ "duplicate-dependency/pom.xml" :throws,
+ "duplicate-in-inactive-profile/pom.xml" :throws,
+ "duplicate-in-parent-on-disk/child/pom.xml" :throws,
+ "duplicate-in-parent-on-disk/pom.xml" :throws,
+ "duplicate-managed/pom.xml" :throws,
+ "duplicate-plugin/pom.xml" :throws,
  "missing-dependency-artifact/pom.xml" :throws,
  "missing-dependency-group/pom.xml" :throws,
  "missing-group/pom.xml" :throws,
@@ -66,6 +74,8 @@
    {:url "https://repo.maven.apache.org/maven2",
     :snapshots {:enabled false}}},
   :repo-order ["no-prop" "new-jdk" "own" "central"]},
+ "repository-id-local/pom.xml" :throws,
+ "repository-id-with-colon/pom.xml" :throws,
  "system-without-path/pom.xml" :throws,
  "two-files/a.xml"
  {:deps [[foo/a {:mvn/version "1", :scope "compile"}]],
@@ -81,4 +91,6 @@
    {:url "https://repo.maven.apache.org/maven2",
     :snapshots {:enabled false}}},
   :repo-order ["central"]},
- "unresolvable-parent/pom.xml" :throws}
+ "unresolvable-parent/pom.xml" :throws,
+ "version-1SNAPSHOT/pom.xml" :throws,
+ "version-with-colon/pom.xml" :throws}

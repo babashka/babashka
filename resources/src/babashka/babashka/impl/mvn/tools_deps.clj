@@ -185,7 +185,7 @@
   "The effective model of a POM given as text, parents and BOMs from the
   repositories in config."
   [text config]
-  (pom/effective-model (pom/parse text) (dissoc (pom-ctx config) :external)))
+  (pom/effective-model (pom/parse text :strict true) (dissoc (pom-ctx config) :external)))
 
 (declare read-local-pom)
 
@@ -203,7 +203,7 @@
   [file config]
   (let [file (fs/canonicalize file)]
     (try
-      (let [raw (pom/parse (slurp (fs/file file)))
+      (let [raw (pom/parse (slurp (fs/file file)) :strict true)
             model-version (:model-version raw)]
         (cond
           (nil? model-version) (invalid-model! file "'modelVersion' is missing.")
@@ -442,7 +442,7 @@
 (defn- local-model [{:keys [deps/root]} config]
   (let [root (str (fs/canonicalize root))
         text (slurp (fs/file root "pom.xml"))]
-    (pom/effective-model (pom/parse text)
+    (pom/effective-model (pom/parse text :strict true)
                          {:read-pom (read-local-pom config)
                           :resolve-version (partial parent-version config)
                           :cache (model-cache)

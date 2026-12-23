@@ -39,6 +39,26 @@
 
 (def ^:private local-repo (str (fs/file tmp "m2")))
 
+(deftest duplicate-dependency-test
+  (let [text (pom "<groupId>example</groupId><artifactId>duplicate</artifactId><version>1</version><dependencies>"
+                  "<dependency><groupId>example</groupId><artifactId>managed</artifactId><version>1.0.0</version></dependency>"
+                  "<dependency><groupId>example</groupId><artifactId>managed</artifactId><version>1.0.0</version></dependency>"
+                  "</dependencies>")
+        dir (fs/file tmp "duplicate")
+        jar (fs/file tmp "duplicate.jar")]
+    (fs/create-dirs (fs/file dir "META-INF"))
+    (spit (fs/file dir "pom.xml") text)
+    (spit (fs/file dir "META-INF" "pom.xml") text)
+    (fs/zip jar [(fs/file dir "META-INF")] {:root (str dir)})
+    (doseq [root [dir jar]]
+      (testing (str "a :local/root of " (fs/file-name root) " with a duplicate dependency fails")
+        (is (thrown-with-msg? Exception #"must be unique but found duplicate example:managed:jar"
+                              (deps/add-deps {:deps {'example/duplicate {:local/root (str root)}}
+                                              :mvn/repos repos
+                                              :mvn/local-repo local-repo
+                                              :deps-resolver :bb}
+                                             {:force true})))))))
+
 (deftest grandparent-on-disk-test
   (testing "each parent's relativePath resolves from the directory of the POM that declares it"
     (let [dir (fs/file tmp "grandparent")
