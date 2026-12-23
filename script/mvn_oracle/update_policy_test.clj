@@ -160,16 +160,51 @@
       (is (= ["1.0"] (versions (repo (policy true :always) (policy false :always)) :release-or-snapshot))))
     (testing ":release-or-snapshot skips a repository with both policies disabled"
       (is (nil? (#'metadata/metadata-policy (repo (policy false :always) (policy false :always)) :release-or-snapshot))))
-    (testing ":release-or-snapshot applies the more frequent update policy"
-      (is (= :always (:update (#'metadata/metadata-policy (repo (policy true :never) (policy true :always)) :release-or-snapshot))))
-      (is (= 5 (:update (#'metadata/metadata-policy (repo (policy true 5) (policy true :daily)) :release-or-snapshot))))
-      (is (= :daily (:update (#'metadata/metadata-policy (repo (policy true :daily) (policy true :never)) :release-or-snapshot)))))
+    (testing ":release-or-snapshot applies the less frequent update policy"
+      (is (= :never (:update (#'metadata/metadata-policy (repo (policy true :never) (policy true :always)) :release-or-snapshot))))
+      (is (= :daily (:update (#'metadata/metadata-policy (repo (policy true 5) (policy true :daily)) :release-or-snapshot))))
+      (is (= :never (:update (#'metadata/metadata-policy (repo (policy true :daily) (policy true :never)) :release-or-snapshot)))))
     (testing ":snapshot ignores the releases policy"
       (is (= :never (:update (#'metadata/metadata-policy (repo (policy true :always) (policy true :never)) :snapshot)))))
     (testing ":release-or-snapshot is the default"
       (is (= ["1.1-SNAPSHOT"] (:versions (metadata/versions local [(repo (policy false :always) (policy true :always))] art)))))
     (testing ":release-or-snapshot applies the more lenient checksum policy"
       (is (= :warn (:checksum (#'metadata/metadata-policy (repo (assoc (policy true :always) :checksum :fail) (policy true :always)) :release-or-snapshot)))))))
+
+(deftest release-and-snapshot-update-policy-test
+  (let [property "aether.remoteRepositoryManager.natureMergeWeakestUpdatePolicy"
+        policy (fn [update] {:enabled (some? update) :update (or update :always) :checksum :ignore})
+        versions-after-publish
+        (fn [releases snapshots]
+          (let [dir (fs/create-temp-dir {:dir dir})
+                remote (fs/file dir "remote")
+                _ (fs/create-dirs (fs/file remote "g/a"))
+                repo {:id "test" :url (str (.toURI remote)) :releases (policy releases) :snapshots (policy snapshots)}
+                publish (fn [& versions]
+                          (spit (fs/file remote "g/a/maven-metadata.xml")
+                                (str "<metadata><versioning><versions>"
+                                     (str/join (map #(str "<version>" % "</version>") versions))
+                                     "</versions></versioning></metadata>")))
+                versions #(session/with-session
+                            (:versions (metadata/versions (str (fs/file dir "local")) [repo] {:group "g" :artifact "a"})))]
+            (publish "1.0")
+            (versions)
+            (publish "1.0" "2.0")
+            (versions)))]
+    (doseq [[releases snapshots expected] [[:never :always ["1.0"]]
+                                           [:always :never ["1.0"]]
+                                           [:daily :always ["1.0"]]
+                                           [:always :always ["1.0" "2.0"]]
+                                           [:never nil ["1.0"]]
+                                           [:always nil ["1.0" "2.0"]]]]
+      (testing (str "releases " releases " and snapshots " (or snapshots "disabled") " list " expected)
+        (is (= expected (versions-after-publish releases snapshots)))))
+    (testing (str property " applies the more frequent update policy")
+      (System/setProperty property "true")
+      (try
+        (is (= ["1.0" "2.0"] (versions-after-publish :never :always)))
+        (is (= ["1.0" "2.0"] (versions-after-publish :always :never)))
+        (finally (System/clearProperty property))))))
 
 (deftest metadata-checksum-test
   (let [local (str (fs/file dir "local-checksum"))

@@ -227,6 +227,16 @@
            :update (min-key update-minutes (:update a) (:update b))
            :checksum (min-key {:ignore 0 :warn 1 :fail 2} (:checksum a) (:checksum b))}))
 
+(defn- release-or-snapshot-policy
+  "Returns the merged policy of releases and snapshots.
+  If both are enabled, the less frequent update policy applies.
+  If the system property aether.remoteRepositoryManager.natureMergeWeakestUpdatePolicy is true, the more frequent one applies."
+  [releases snapshots]
+  (cond-> (merge-policy releases snapshots)
+    (and (:enabled releases) (:enabled snapshots)
+         (not (Boolean/getBoolean "aether.remoteRepositoryManager.natureMergeWeakestUpdatePolicy")))
+    (assoc :update (max-key update-minutes (:update releases) (:update snapshots)))))
+
 (defn- metadata-policy
   "Returns the policy of repo for metadata of nature, or nil if repo is disabled for nature.
   nature is :release, :snapshot or :release-or-snapshot."
@@ -234,7 +244,7 @@
   (let [policy (case nature
                  :release releases
                  :snapshot snapshots
-                 :release-or-snapshot (merge-policy releases snapshots))]
+                 :release-or-snapshot (release-or-snapshot-policy releases snapshots))]
     (when (:enabled policy)
       policy)))
 

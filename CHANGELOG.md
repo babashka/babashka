@@ -46,6 +46,7 @@ Thanks to all [sponsors](https://github.com/sponsors/borkdude) who make this wor
 - Download a cached dependency again if it came from a repository that is not configured
 - The bb resolver also retries HTTP 502 and HTTP 504. The system properties are now named `aether.transport.http.retryHandler.*`
 - Support `aliases` of a `server` in `settings.xml`
+- Version ranges and `LATEST` use the less frequent `:update` policy of `:releases` and `:snapshots`. Set the system property `aether.remoteRepositoryManager.natureMergeWeakestUpdatePolicy` to `true` to use the more frequent one
 
 ### News
 
