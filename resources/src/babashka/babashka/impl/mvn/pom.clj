@@ -369,7 +369,10 @@
       (contains? #{"file.separator" "path.separator" "line.separator" "revision" "changelist" "sha1"} k)))
 
 (def ^:private default-values
-  {"maven.repo.central" "https://repo.maven.apache.org/maven2"})
+  {"maven.repo.central" "https://repo.maven.apache.org/maven2"
+   "project.build.sourceEncoding" "UTF-8"
+   "project.reporting.outputEncoding" "UTF-8"
+   "project.build.outputTimestamp" "1980-02-01T00:00:00Z"})
 
 (defn- interpolator
   "Returns a function that resolves expressions in Maven's order: basedir,

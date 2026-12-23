@@ -86,6 +86,12 @@
       (with-property "revision" "2" #(is (= "2" (resolved "${revision}")))))
     (testing "${maven.repo.central} is the URL of Maven Central by default"
       (is (= "https://repo.maven.apache.org/maven2" (resolved "${maven.repo.central}"))))
+    (testing "${project.build.sourceEncoding}, ${project.reporting.outputEncoding} and ${project.build.outputTimestamp} have a default"
+      (is (= "UTF-8" (resolved "${project.build.sourceEncoding}")))
+      (is (= "UTF-8" (resolved "${project.reporting.outputEncoding}")))
+      (is (= "1980-02-01T00:00:00Z" (resolved "${project.build.outputTimestamp}"))))
+    (testing "a property of the POM takes precedence over the default"
+      (is (= "ISO-8859-1" (property (external "<properties><project.build.sourceEncoding>ISO-8859-1</project.build.sourceEncoding><p>${project.build.sourceEncoding}</p></properties>") "p"))))
     (testing "a profile with a file activation is inactive"
       (is (nil? (property (external file-profile) "q"))))
     (testing "maven.model.dependencyInterpolation.full true resolves ${user.home} and activates the file profile"
