@@ -75,6 +75,49 @@
         (is (thrown-with-msg? Exception #"no checksums available"
                               (download dir {})))))))
 
+(deftest long-checksum-file-test
+  (let [sha1 (hex-digest "SHA-1" "jar contents")
+        md5 (hex-digest "MD5" "jar contents")
+        wrong (str/join (repeat 40 "0"))
+        pad (fn [n s] (str s (str/join (repeat (- n (count s)) " "))))
+        outcome (fn [sidecars policy]
+                  (fs/with-temp-dir [dir {}]
+                    (binding [*err* (java.io.StringWriter.)]
+                      (try (download dir sidecars policy)
+                           (vec (filter #(fs/exists? (fs/file dir (str "out.jar" %))) [".sha1" ".md5"]))
+                           (catch Exception e
+                             (if (str/includes? (ex-message e) "no checksums available") :none-available :mismatch))))))]
+    (doseq [[description sidecars fail warn]
+            [["a sha1 file of 8192 characters verifies the file" {".sha1" (pad 8192 sha1)} [".sha1"] [".sha1"]]
+             ["a sha1 file with one line of 8193 characters is ignored" {".sha1" (pad 8193 sha1)} :none-available []]
+             ["a sha1 on the first line of a longer file verifies the file" {".sha1" (str sha1 "\n" (pad 9000 "y"))} [".sha1"] [".sha1"]]
+             ["a sha1 after 9000 blank lines is ignored" {".sha1" (str (str/join (repeat 9000 "\n")) sha1)} :none-available []]
+             ["md5 verifies the file if the sha1 file is too long" {".sha1" (pad 9000 sha1) ".md5" md5} [".md5"] [".md5"]]
+             ["md5 verifies the file if a wrong sha1 file is too long" {".sha1" (pad 9000 wrong) ".md5" md5} [".md5"] [".md5"]]]]
+      (testing description
+        (is (= fail (outcome sidecars :fail)))
+        (is (= warn (outcome sidecars :warn)))))))
+
+(deftest endless-checksum-file-test
+  (testing "a checksum request stops after 8193 characters of a 200 MB response"
+    (let [size 200000000
+          chunk (.getBytes (str/join (repeat 100000 "y")))]
+      (with-open [listener (java.net.ServerSocket. 0 1 (java.net.InetAddress/getLoopbackAddress))]
+        (let [sent (future
+                     (with-open [socket (.accept listener)]
+                       (let [out (.getOutputStream socket)]
+                         (.read (.getInputStream socket) (byte-array 8192))
+                         (.write out (.getBytes (str "HTTP/1.1 200 OK\r\nContent-Length: " size "\r\n\r\n")))
+                         (loop [n 0]
+                           (if (and (< n size)
+                                    (try (.write out chunk) true
+                                         (catch java.io.IOException _ false)))
+                             (recur (+ n (count chunk)))
+                             n)))))
+              text (http/fetch-checksum-text (str "http://127.0.0.1:" (.getLocalPort listener) "/b.jar.sha1") {})]
+          (is (= 8193 (count text)))
+          (is (< (deref sent 10000 size) size)))))))
+
 (deftest sidecar-test
   (let [sha1 (hex-digest "SHA-1" "jar contents")
         md5 (hex-digest "MD5" "jar contents")

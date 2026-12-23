@@ -123,19 +123,19 @@
     (fn [port requests]
       (testing "a JDK client used before the resolver does not prevent a download"
         (is (= 407 (proxied-get port)))
-        (is (= "pom" (http/fetch "https://repo.invalid/a.pom" (tunnel-opts port)))))
+        (is (= "pom" (http/fetch-checksum-text "https://repo.invalid/a.pom" (tunnel-opts port)))))
       (testing "the resolver does not change which credentials a JDK client sends"
         (is (= 407 (proxied-get port)))
         (is (nil? (System/getProperty "jdk.http.auth.tunneling.disabledSchemes"))))
       (testing "an HTTPS:// repository URL goes through the tunnel"
-        (is (= "pom" (http/fetch "HTTPS://repo.invalid/a.pom" (tunnel-opts port)))))
+        (is (= "pom" (http/fetch-checksum-text "HTTPS://repo.invalid/a.pom" (tunnel-opts port)))))
       (testing "HTTP 404 reports an absent file"
-        (is (nil? (http/fetch "https://repo.invalid/b.pom" (tunnel-opts port)))))
+        (is (nil? (http/fetch-checksum-text "https://repo.invalid/b.pom" (tunnel-opts port)))))
       (testing "sequential requests share a tunnel"
         (is (= 1 (count (filter #(= proxy-auth (:auth %)) @requests)))))
       (testing "20 parallel requests return the file"
         (is (= (repeat 20 "pom")
-               (doall (pmap (fn [_] (http/fetch "https://repo.invalid/a.pom" (tunnel-opts port)))
+               (doall (pmap (fn [_] (http/fetch-checksum-text "https://repo.invalid/a.pom" (tunnel-opts port)))
                             (range 20)))))))))
 
 (deftest tunnel-redirect-test
@@ -151,7 +151,7 @@
     (fn [port requests]
       (let [fetch (fn [file]
                     (reset! requests [])
-                    (http/fetch (str "https://repo.invalid/" file)
+                    (http/fetch-checksum-text (str "https://repo.invalid/" file)
                                 (assoc (tunnel-opts port) :auth ["u" "p"])))
             seen (fn [] (keep (fn [{:keys [url authorization]}] (when url [url authorization])) @requests))]
         (testing "a redirect to the same host keeps the repository credentials"
@@ -178,7 +178,7 @@
     (with-tunnel-proxy
       {:refusals refusals :handler (fn [_] {:status 200 :body "pom"})}
       (fn [port requests]
-        [(try (http/fetch "https://repo.invalid/a.pom" (tunnel-opts port))
+        [(try (http/fetch-checksum-text "https://repo.invalid/a.pom" (tunnel-opts port))
               (catch Exception e (str/replace (ex-message e) (str port) "PORT")))
          (count (filter :connect @requests))]))
     (finally (System/clearProperty "aether.transport.http.retryHandler.interval"))))
@@ -207,7 +207,7 @@
       {:handler (fn [_] {:status 403})}
       (fn [port _]
         (is (thrown-with-msg? Exception #"HTTP 403 for https://repo.invalid/a.pom$"
-                              (http/fetch "https://repo.invalid/a.pom" (tunnel-opts port))))))))
+                              (http/fetch-checksum-text "https://repo.invalid/a.pom" (tunnel-opts port))))))))
 
 (deftest tunnel-failure-test
   (with-tunnel-proxy
@@ -215,12 +215,12 @@
     (fn [port requests]
       (testing "a wrong password is sent once"
         (is (thrown-with-msg? Exception #"HTTP 407 for https://repo.invalid/a.pom from proxy 127.0.0.1:\d+$"
-                              (http/fetch "https://repo.invalid/a.pom"
+                              (http/fetch-checksum-text "https://repo.invalid/a.pom"
                                           (assoc-in (tunnel-opts port) [:proxy :password] "wrong"))))
         (is (= 1 (count @requests))))
       (testing "a certificate for another host fails"
         (is (thrown-with-msg? Exception #"wrong.invalid"
-                              (http/fetch "https://wrong.invalid/a.pom" (tunnel-opts port))))
+                              (http/fetch-checksum-text "https://wrong.invalid/a.pom" (tunnel-opts port))))
         (is (not-any? :url @requests))))))
 
 (let [{:keys [fail error]} (t/run-tests 'proxy-tunnel-test)]

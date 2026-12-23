@@ -167,25 +167,25 @@
   (testing "two dropped connections then HTTP 200 returns the file"
     (with-dropping-server 2
       (fn [base connections]
-        (is (= "jar contents" (http/fetch (str base "b.jar") {:repo-id "central"})))
+        (is (= "jar contents" (http/fetch-checksum-text (str base "b.jar") {:repo-id "central"})))
         (is (= 3 @connections)))))
   (testing "dropped connections fail after 4 attempts"
     (with-dropping-server 100
       (fn [base connections]
         (is (thrown-with-msg? Exception #"Could not transfer"
-                              (http/fetch (str base "b.jar") {:repo-id "central"})))
+                              (http/fetch-checksum-text (str base "b.jar") {:repo-id "central"})))
         (is (<= 4 @connections 8)))))
   (testing "retryHandler.count 0 with dropped connections fails after 1 attempt"
     (with-properties {"aether.transport.http.retryHandler.count" "0"}
       (fn []
         (with-dropping-server 100
           (fn [base connections]
-            (is (thrown? Exception (http/fetch (str base "b.jar") {:repo-id "central"})))
+            (is (thrown? Exception (http/fetch-checksum-text (str base "b.jar") {:repo-id "central"})))
             (is (<= 1 @connections 2)))))))
   (testing "a refused connection fails"
     (let [port (with-open [s (java.net.ServerSocket. 0)] (.getLocalPort s))]
       (is (thrown-with-msg? Exception #"Could not transfer"
-                            (http/fetch (str "http://localhost:" port "/b.jar") {:repo-id "central"}))))))
+                            (http/fetch-checksum-text (str "http://localhost:" port "/b.jar") {:repo-id "central"}))))))
 
 (let [{:keys [fail error]} (t/run-tests 'retry-test)]
   (System/exit (if (zero? (+ fail error)) 0 1)))

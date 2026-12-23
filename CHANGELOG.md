@@ -49,6 +49,7 @@ Thanks to all [sponsors](https://github.com/sponsors/borkdude) who make this wor
     - Version ranges and `LATEST` use the less frequent `:update` policy of `:releases` and `:snapshots`. Set the system property `aether.remoteRepositoryManager.natureMergeWeakestUpdatePolicy` to `true` to use the more frequent one
     - Version ranges and `LATEST` use the stricter `:checksum` policy of `:releases` and `:snapshots`. Set the system property `aether.remoteRepositoryManager.natureMergeWeakestChecksumPolicy` to `true` to use the more lenient one
     - A repository no longer weakens the `:checksum` policy of an earlier repository behind the same mirror. Set the system property `aether.remoteRepositoryManager.rawRepositoryChecksumPolicyDowngrade` to `true` to allow it
+    - Ignore a `.sha1` or `.md5` file if its first line does not end within 8192 characters
     - Fix HTTP 407 from a proxy with a password when `add-deps` runs after an HTTP request
     - Resolving dependencies through a proxy with a password no longer sets the `jdk.http.auth.tunneling.disabledSchemes` system property
     - Send a wrong proxy password once instead of 16 times when downloading a dependency, and include the HTTP 407 in the error

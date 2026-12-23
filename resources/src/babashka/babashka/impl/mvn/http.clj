@@ -355,18 +355,36 @@
   (ex-info (str "HTTP " status " for " url (when proxy (str " from proxy " proxy)))
            {:url url :status status}))
 
-(defn fetch
-  "Returns the contents of url as a string, or nil when the file is absent."
+(def ^:private max-checksum-chars 8192)
+
+(defn- read-checksum-text
+  "Returns the first characters of in, at most one more than max-checksum-chars."
+  [in]
+  (with-open [r (io/reader in)]
+    (let [size (inc max-checksum-chars)
+          buf (char-array size)]
+      (loop [off 0]
+        (let [n (if (< off size) (.read r buf off (- size off)) -1)]
+          (if (neg? n)
+            (String. buf 0 off)
+            (recur (+ off n))))))))
+
+(defn fetch-checksum-text
+  "Returns the contents of the checksum file at url as a string, or nil if the file is absent.
+  Reads at most 8193 characters."
   [url opts]
   (if (file-url? url)
     (let [f (file-url->path url)]
-      (when (fs/exists? f) (slurp f)))
-    (let [{:keys [status body] :as response} (request! :get url (assoc (request-opts opts) :as :string
-                                                          :repo-id (:repo-id opts) :repo-url (:repo-url opts) :label (:label opts)))]
-      (cond
-        (= 200 status) body
-        (#{404 410} status) nil
-        :else (throw (status-error url response))))))
+      (when (fs/exists? f) (read-checksum-text (fs/file f))))
+    (let [{:keys [status body] :as response} (request! :get url (merge (request-opts opts) (select-keys opts [:repo-id :repo-url :label])))]
+      (try
+        (cond
+          (= 200 status) (read-checksum-text body)
+          (#{404 410} status) nil
+          :else (throw (status-error url response)))
+        (finally
+          (when (instance? java.io.Closeable body)
+            (.close ^java.io.Closeable body)))))))
 
 (defn- included-checksums
   "Returns the checksums in the response headers of a file as [extension algorithm checksum] vectors, sha1 first.
@@ -424,26 +442,31 @@
     (hex (.digest md))))
 
 (defn- parse-checksum
-  "The checksum in a sidecar file, read the way ChecksumUtils reads it:
-  the first non-blank line, the last word of a \"name = sum\" line and
-  the first word of any other."
+  "Returns the checksum in the text of a checksum file, or nil if its first non-blank line does not end within 8192 characters.
+  Reads the last word of a \"name = sum\" line and the first word of any other."
   [text]
-  (let [line (or (some #(let [l (str/trim %)] (when (seq l) l)) (str/split-lines text)) "")]
-    (if (re-matches #".+= [0-9A-Fa-f]+" line)
-      (subs line (inc (str/last-index-of line " ")))
-      (if-let [i (str/index-of line " ")]
-        (subs line 0 i)
-        line))))
+  (let [long? (> (count text) max-checksum-chars)
+        lines (cond-> (str/split (subs text 0 (min (count text) max-checksum-chars)) #"[\r\n]" -1)
+                long? pop)
+        line (or (some #(not-empty (str/trim %)) lines)
+                 (when-not long? ""))]
+    (when line
+      (if (re-matches #".+= [0-9A-Fa-f]+" line)
+        (subs line (inc (str/last-index-of line " ")))
+        (if-let [i (str/index-of line " ")]
+          (subs line 0 i)
+          line)))))
 
 (defn- remote-checksum
   "Returns [extension algorithm checksum] of the sha1 published next to url, or of the md5 if no sha1 is published.
   Returns nil if neither is published.
-  Treats a failed request as not published."
+  Treats a failed request or an unreadable checksum file as not published."
   [url opts]
   (some (fn [[ext algorithm]]
-          (when-let [text (try (fetch (str url ext) opts)
-                               (catch Exception _ nil))]
-            [ext algorithm (parse-checksum text)]))
+          (when-let [checksum (some-> (try (fetch-checksum-text (str url ext) opts)
+                                           (catch Exception _ nil))
+                                      parse-checksum)]
+            [ext algorithm checksum]))
         [[".sha1" "SHA-1"] [".md5" "MD5"]]))
 
 (defn- verify

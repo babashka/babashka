@@ -14,11 +14,11 @@
       (fs/create-dirs (fs/parent f))
       (spit f "<project/>")
       (testing "a well-formed URL with the space encoded"
-        (is (= "<project/>" (http/fetch (str (.toURI (fs/file repo)) "a/b.pom") {}))))
+        (is (= "<project/>" (http/fetch-checksum-text (str (.toURI (fs/file repo)) "a/b.pom") {}))))
       (testing "the same URL with a bare space, as a user types it in :mvn/repos"
-        (is (= "<project/>" (http/fetch (str "file://" repo "/a/b.pom") {}))))
+        (is (= "<project/>" (http/fetch-checksum-text (str "file://" repo "/a/b.pom") {}))))
       (testing "a miss is nil, not an error"
-        (is (nil? (http/fetch (str "file://" repo "/a/nope.pom") {}))))
+        (is (nil? (http/fetch-checksum-text (str "file://" repo "/a/nope.pom") {}))))
       (testing "download! keeps the encoding too"
         (let [dest (fs/file dir "out.pom")]
           (is (= (str dest) (http/download! (str (.toURI (fs/file repo)) "a/b.pom") dest {:checksum :ignore})))
