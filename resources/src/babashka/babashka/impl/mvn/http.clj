@@ -388,7 +388,7 @@
 
 (defn- included-checksums
   "Returns the checksums in the response headers of a file as [extension algorithm checksum] vectors, sha1 first.
-  Reads the headers x-checksum-, x-goog-meta-checksum- and x-amz-meta-checksum- followed by sha1 or md5, and SHA1{...} in the ETag, in that order of precedence."
+  Reads SHA1{...} in the ETag, and the headers x-checksum-, x-goog-meta-checksum- and x-amz-meta-checksum- followed by sha1 or md5, in that order of precedence."
   [headers]
   (let [named (fn [prefix]
                 (not-empty (into []
@@ -396,14 +396,14 @@
                                          (when-let [value (get headers (str prefix suffix))]
                                            [ext algorithm value])))
                                  [[".sha1" "SHA-1" "sha1"] [".md5" "MD5" "md5"]])))]
-    (or (named "x-checksum-")
-        (named "x-goog-meta-checksum-")
-        (named "x-amz-meta-checksum-")
-        (when-let [etag (get headers "etag")]
+    (or (when-let [etag (get headers "etag")]
           (let [start (str/index-of etag "SHA1{")
                 end (when start (str/index-of etag "}" (+ start 5)))]
             (when end
-              [[".sha1" "SHA-1" (subs etag (+ start 5) end)]]))))))
+              [[".sha1" "SHA-1" (subs etag (+ start 5) end)]])))
+        (named "x-checksum-")
+        (named "x-goog-meta-checksum-")
+        (named "x-amz-meta-checksum-"))))
 
 (defn- fetch-to-file
   "Writes the contents of url to dest and prints the download on stderr.

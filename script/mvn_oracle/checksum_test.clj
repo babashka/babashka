@@ -257,9 +257,9 @@
     (testing "an ETag with SHA1{...} verifies the file"
       (is (= {:requests ["/b.jar"] :sidecars {".sha1" sha1}}
              (select-keys (fetch-jar {"ETag" (str "\"{SHA1{" sha1 "}}\"")} {} :fail) [:requests :sidecars]))))
-    (testing "x-checksum-sha1 takes precedence over the ETag"
-      (is (= {".sha1" ones}
-             (:sidecars (fetch-jar {"ETag" (str "\"{SHA1{" sha1 "}}\"") "x-checksum-sha1" ones} {} :warn)))))
+    (testing "SHA1{...} in the ETag takes precedence over x-checksum-sha1"
+      (is (= {".sha1" sha1}
+             (:sidecars (fetch-jar {"ETag" (str "\"{SHA1{" sha1 "}}\"") "x-checksum-sha1" ones} {} :fail)))))
     (testing ":warn downloads twice for a wrong x-checksum-sha1 and never requests b.jar.sha1"
       (is (= {:requests ["/b.jar" "/b.jar"] :sidecars {".sha1" ones}}
              (select-keys (fetch-jar {"x-checksum-sha1" ones} {"/b.jar.sha1" sha1} :warn) [:requests :sidecars]))))
