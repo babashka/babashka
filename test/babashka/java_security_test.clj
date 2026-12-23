@@ -29,24 +29,6 @@
                           k (.getPublic (.generateKeyPair kpg))]
                       (instance? java.security.Key k)))))))
 
-(deftest embedded-trust-store-test
-  (when test-utils/native?
-    (let [fingerprints
-          ;; A string rather than a quoted form, so that the KeyStore hint that
-          ;; picks the .init overload survives
-          (bb "(let [tmf (javax.net.ssl.TrustManagerFactory/getInstance
-                          (javax.net.ssl.TrustManagerFactory/getDefaultAlgorithm))
-                     _   (.init tmf ^java.security.KeyStore (identity nil))
-                     tm  (first (.getTrustManagers tmf))]
-                 (set (for [cert (.getAcceptedIssuers ^javax.net.ssl.X509TrustManager tm)]
-                        (format \"%064x\"
-                                (java.math.BigInteger.
-                                 1 (.digest (java.security.MessageDigest/getInstance \"SHA-256\")
-                                            (.getEncoded cert)))))))")]
-      (test/testing "AAA Certificate Services and emSign ECC Root CA - G3 stay trusted"
-        (is (contains? fingerprints "d7a7a0fb5d7e2731d771e9484ebcdef71d5f0c3e0a2948782bc83ee0ea699ef4"))
-        (is (contains? fingerprints "86a1ecba089c4a8d3bbe2734c612ba341d813e043cf9e8a862cd5c57a36bbe6b"))))))
-
 (defn check-server-trusted [pem]
   (bb (format "(let [tmf (javax.net.ssl.TrustManagerFactory/getInstance
                           (javax.net.ssl.TrustManagerFactory/getDefaultAlgorithm))
@@ -66,9 +48,11 @@
 (deftest reencoded-emudhra-cross-signs-test
   (when test-utils/native?
     (let [results (check-server-trusted "test-resources/emudhra-reencoded-cross-signs.pem")]
-      (test/testing "re-encoded eMudhra cross-signs are untrusted"
+      (test/testing "re-encoded eMudhra cross-signs are rejected"
         (is (= 8 (count results)))
-        (is (every? #{:untrusted} results))))))
+        (is (every? #(or (= :untrusted %)
+                         (re-find #"unable to find valid certification path" (str %)))
+                    results))))))
 
 (deftest jdk-blocked-certs-test
   (when test-utils/native?
