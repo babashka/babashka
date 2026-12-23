@@ -21,14 +21,12 @@ case "${BABASHKA_ARCH:-}" in
         ;;
 esac
 
-# On a bump: script/bump_graal_version.clj prints the new urls and checksums
+# On a bump: script/bump_graal_version.clj prints the new checksums
 case "$GRAALVM_VERSION-$GRAALVM_PLATFORM-$GRAALVM_ARCH" in
     25.6.5.1-linux-x64)
-        DOWNLOAD_URL="https://gds.oracle.com/api/20220101/artifacts/B1AE3FA62E4D42888C5856CA8A376608/content"
         GRAALVM_SHA256="c258365739c022ee2189bc83dac72c3627f34cb0b02668e4bd3969380ed54b69"
         ;;
     25.6.5.1-linux-aarch64)
-        DOWNLOAD_URL="https://gds.oracle.com/api/20220101/artifacts/E25CE75067A2460E95EC823C57718F71/content"
         GRAALVM_SHA256="aa02942ba8a8860e330737919d5b77c28489fc56661d500bdb1436ab96d11799"
         ;;
     25.0.1-macos-x64)
@@ -41,6 +39,20 @@ case "$GRAALVM_VERSION-$GRAALVM_PLATFORM-$GRAALVM_ARCH" in
         ;;
 esac
 
+# Prints the url of a Linux build in the GraalVM Download Service.
+gds_url() {
+    local api="https://gds.oracle.com/api/20220101/artifacts" arch="$GRAALVM_ARCH" query id
+    [ "$arch" = "x64" ] && arch="amd64"
+    query="productId=D53FAE8052773FFAE0530F15000AA6C6&displayName=Oracle%20GraalVM&status=PUBLISHED&responseFields=id"
+    query+="&metadata=isBase:True&metadata=edition:ee&metadata=os:linux&metadata=arch:$arch&metadata=version:$GRAALVM_VERSION"
+    id="$(curl -sS --fail --retry 4 --retry-delay 2 "$api?$query" | sed -nE 's/.*"id":"([A-F0-9]+)".*/\1/p')"
+    if [ -z "$id" ]; then
+        echo "install-graalvm: GraalVM $GRAALVM_VERSION for linux-$arch not found" >&2
+        return 1
+    fi
+    echo "$api/$id/content"
+}
+
 GRAALVM_DIR_NAME="graalvm-$GRAALVM_VERSION"
 GRAALVM_FILENAME="graalvm-${GRAALVM_VERSION}_${GRAALVM_PLATFORM}-${GRAALVM_ARCH}_bin.tar.gz"
 
@@ -48,6 +60,7 @@ pushd "$INSTALL_DIR" >/dev/null
 
 if ! [ -d "$GRAALVM_DIR_NAME" ]; then
     echo "Downloading GraalVM $GRAALVM_PLATFORM-$GRAALVM_ARCH-$GRAALVM_VERSION on '$PWD'..."
+    DOWNLOAD_URL="${DOWNLOAD_URL:-$(gds_url)}"
     echo "$DOWNLOAD_URL"
     curl --fail --retry 4 --retry-delay 2 -L -o "$GRAALVM_FILENAME" "$DOWNLOAD_URL"
     actual="$(tarball_sha256 "$GRAALVM_FILENAME")"

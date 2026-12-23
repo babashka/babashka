@@ -84,8 +84,8 @@
            (finally
              (println "Done with : " file))))))
 
-(defn print-artifacts
-  "Prints the url and sha256 of each Linux build of version, for script/install-graalvm."
+(defn print-checksums
+  "Prints the sha256 of each Linux build of version, for script/install-graalvm."
   [version]
   (doseq [arch ["amd64" "aarch64"]
           :let [resp (http/get "https://gds.oracle.com/api/20220101/artifacts"
@@ -94,8 +94,8 @@
                                                "status" "PUBLISHED"
                                                "metadata" ["isBase:True" "edition:ee" "os:linux"
                                                            (str "arch:" arch) (str "version:" version)]}})]
-          {:keys [id checksum]} (:items (json/parse-string (:body resp) true))]
-    (println (str "linux-" arch) (str "https://gds.oracle.com/api/20220101/artifacts/" id "/content") checksum)))
+          {:keys [checksum]} (:items (json/parse-string (:body resp) true))]
+    (println (str "linux-" arch) checksum)))
 
 (defn show-error
   [err-version]
@@ -111,8 +111,8 @@
         (do
           (println "Performing Graal bump...")
           (bump-current current-graal-version new-graal-version)
-          (println "Update the urls and checksums in script/install-graalvm:")
-          (print-artifacts new-graal-version))
+          (println "Update the checksums in script/install-graalvm:")
+          (print-checksums new-graal-version))
         (show-error new-graal-version)))))
 
 (exec-script cl-args)
