@@ -3,6 +3,7 @@
 ;; Run: ./bb -cp resources/src/babashka script/mvn_oracle/local_repo_test.clj
 (ns local-repo-test
   (:require [babashka.fs :as fs]
+            [babashka.impl.mvn.coords :as coords]
             [babashka.impl.mvn.repo :as repo]
             [clojure.string :as str]
             [clojure.test :as t :refer [deftest is testing]]
@@ -98,7 +99,7 @@
         (is (= "b-327c3fda87ce286848a574982ddd0b7c7487f816"
                (#'repo/tracking-key {:id "b" :url "https://example.com/" :display-url "https://example.com"}))))
       (testing "the key of a/b:c is a-SLASH-b-COLON-c"
-        (is (= "a-SLASH-b-COLON-c" (#'repo/tracking-id {:id "a/b:c"}))))
+        (is (= "a-SLASH-b-COLON-c" (coords/path-segment "a/b:c"))))
       (testing "an entry goes on its own line after a line without a newline"
         (let [d (fs/file dir "lines")]
           (fs/create-dirs d)
