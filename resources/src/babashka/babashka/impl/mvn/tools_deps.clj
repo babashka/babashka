@@ -62,7 +62,7 @@
                     (str "Could not find artifact " (gav build)
                          (when repo (str " in " (:id repo) " (" (:display-url repo) ")"))))
         additional (sort (map #(str (gav version) " from " (:id %) ": " (not-found %)) (rest tried)))
-        cached? (fs/exists? (fs/path local-repo (coords/version-dir a) (coords/file-name (assoc a :version build))))]
+        cached? (repo/cached? (fs/path local-repo (coords/version-dir a) (coords/file-name (assoc a :version build))) a)]
     (str "The following artifacts could not be resolved: " (gav version)
          (if cached? " (present, but unavailable)" " (absent)")
          ": " (not-found (first tried))

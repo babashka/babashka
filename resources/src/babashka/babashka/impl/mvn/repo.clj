@@ -181,13 +181,23 @@
       (record-remote! (str (fs/parent dest)) (str (fs/file-name dest)) (tracking-key repo))
       dest)))
 
+(defn cached?
+  "Returns true if file is the cached file of artifact in the local repository.
+  Returns false if the path on disk is spelled differently, such as in another case.
+  The system property aether.lrm.enhanced.verifyRealPath set to false accepts another spelling."
+  [file artifact]
+  (and (fs/exists? file)
+       (or (not (Boolean/parseBoolean (System/getProperty "aether.lrm.enhanced.verifyRealPath" "true")))
+           (str/ends-with? (fs/unixify (fs/real-path file))
+                           (str "/" (coords/version-dir artifact) "/" (fs/file-name file))))))
+
 (defn- resolve-remote!
   "Returns dest: the cached file when it counts for repos, else downloaded
   from the first repository enabled for policy that has it. nil when none
   has it."
   [repos artifact dest policy]
   (let [file-name (str (fs/file-name dest))]
-    (if (and (fs/exists? dest)
+    (if (and (cached? dest artifact)
              (cached-available? (str (fs/parent dest)) file-name repos))
       dest
       (some (fn [repo]
@@ -229,7 +239,7 @@
   [local-repo repos artifact dest]
   (let [{:keys [version repo]} (metadata/resolve-snapshot local-repo repos artifact)]
     (cond
-      (nil? repo) (when (fs/exists? dest) dest)
+      (nil? repo) (when (cached? dest artifact) dest)
       (= :none repo) (resolve-remote! repos artifact dest :snapshots)
       :else (resolve-build! [repo] artifact version dest))))
 

@@ -81,6 +81,34 @@
           (cache! local ["a-1.jar>other="])
           (is (nil? (resolve local [(file-remote "local" full-root :enabled false)]))))))))
 
+(deftest real-path-test
+  (fs/with-temp-dir [dir {}]
+    (let [local (fs/file dir "local")
+          empty-repo (file-remote "local" (fs/file dir "empty"))
+          resolve (fn [overrides] (repo/resolve-file! (str local) [empty-repo] (merge artifact overrides)))
+          property "aether.lrm.enhanced.verifyRealPath"]
+      (cache! local nil)
+      (testing "a cached file is found with the same case"
+        (is (some? (resolve {}))))
+      (doseq [overrides [{:group "G"} {:artifact "A"} {:extension "JAR"}]]
+        (testing (str "a cached file is absent for " overrides)
+          (is (nil? (resolve overrides)))))
+      (testing "a cached snapshot is absent for another case"
+        (let [d (fs/file local "g" "a" "1-SNAPSHOT")]
+          (fs/create-dirs d)
+          (spit (fs/file d "a-1-SNAPSHOT.jar") "cached")
+          (session/with-session
+            (is (some? (resolve {:version "1-SNAPSHOT"})))
+            (is (nil? (resolve {:version "1-SNAPSHOT" :group "G"}))))))
+      (testing "a cached file is found through a local repository path with .."
+        (is (some? (repo/resolve-file! (str (fs/file dir "empty" ".." "local")) [empty-repo] artifact))))
+      (when (fs/exists? (fs/file dir "LOCAL"))
+        (testing (str property "=false finds a cached file with another case")
+          (System/setProperty property "false")
+          (try
+            (is (some? (resolve {:group "G"})))
+            (finally (System/clearProperty property))))))))
+
 (deftest tracking-key-test
   (fs/with-temp-dir [dir {}]
     (let [sha (fn [c] (apply str (repeat 40 c)))

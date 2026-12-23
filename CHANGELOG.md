@@ -54,6 +54,7 @@ Thanks to all [sponsors](https://github.com/sponsors/borkdude) who make this wor
     - A sha1 in the `ETag` response header takes precedence over `x-checksum-sha1`
     - Do not send the `httpHeaders` of a `server` in `settings.xml` to another host or port after a redirect. Set the system property `aether.transport.http.originScopedHeaders` to `false` to send them
     - Replace characters such as `:` and `/` of a repository id in the file name of cached version metadata
+    - Do not use a cached dependency if its path on disk differs in case from the coordinate. Set the system property `aether.lrm.enhanced.verifyRealPath` to `false` to use it
     - Fix HTTP 407 from a proxy with a password when `add-deps` runs after an HTTP request
     - Resolving dependencies through a proxy with a password no longer sets the `jdk.http.auth.tunneling.disabledSchemes` system property
     - Send a wrong proxy password once instead of 16 times when downloading a dependency, and include the HTTP 407 in the error
