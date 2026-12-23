@@ -105,6 +105,24 @@
     (is (= "b5daacb2a17f8ca7cc9502505108c93c9132556b" (#'metadata/auth-digest {:private-key "/k" :passphrase "pp"})))
     (is (= "d8179bf776c541ceb385713c6f74d2cae751f256" (#'metadata/auth-digest {:username "u" :password "p" :private-key "/k" :passphrase "pp"})))))
 
+(deftest metadata-file-name-test
+  (let [root (fs/file dir "names-remote")
+        rel "g/a"]
+    (fs/create-dirs (fs/file root rel))
+    (spit (fs/file root rel "maven-metadata.xml") "<metadata/>")
+    (doseq [[id file-name] {"r" "maven-metadata-r.xml"
+                            "a:b" "maven-metadata-a-COLON-b.xml"
+                            "a/b" "maven-metadata-a-SLASH-b.xml"
+                            ".." "maven-metadata--DOTDOT-.xml"}]
+      (testing (str "metadata of the repository " id " is cached as " file-name)
+        (let [local (fs/create-temp-dir)
+              url (str (.toURI (fs/file root)))]
+          (session/with-session
+            (is (= "<metadata/>"
+                   (#'metadata/cached-text! local {:id id :url url :display-url url} rel {:update :daily :checksum :ignore} 0))))
+          (is (= #{file-name "resolver-status.properties"}
+                 (set (map fs/file-name (fs/list-dir (fs/file local rel)))))))))))
+
 (deftest missing-and-unreadable-metadata-test
   (let [local (str (fs/file dir "local"))
         remote (fs/file dir "remote")

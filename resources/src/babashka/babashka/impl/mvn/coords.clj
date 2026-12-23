@@ -44,6 +44,16 @@
              :extension extension}
       classifier (assoc :classifier classifier))))
 
+(def ^:private path-segment-names
+  {\\ "-BACKSLASH-" \/ "-SLASH-" \: "-COLON-" \" "-QUOTE-" \< "-LT-"
+   \> "-GT-" \| "-PIPE-" \? "-QMARK-" \* "-ASTERISK-"})
+
+(defn path-segment
+  "Returns repository id with the characters a file name cannot contain replaced."
+  [id]
+  (let [s (str/escape id path-segment-names)]
+    (get {"." "-DOT-" ".." "-DOTDOT-"} s s)))
+
 (defn file-name
   "The file name in a remote repository, timestamped for a snapshot."
   [{:keys [artifact version classifier extension]}]

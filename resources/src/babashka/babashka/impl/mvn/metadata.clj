@@ -174,7 +174,7 @@
   If the repository reports missing metadata, deletes the cached copy and returns nil.
   Holds the lock of the cached copy, so no thread reads it while another writes it."
   [local-repo {:keys [id url display-url auth proxy headers] :as repo} rel policy local-updated]
-  (let [file (fs/file local-repo rel (str "maven-metadata-" id ".xml"))
+  (let [file (fs/file local-repo rel (str "maven-metadata-" (coords/path-segment id) ".xml"))
         cached #(when (fs/exists? file) (slurp file))]
     #_{:clj-kondo/ignore [:locking-suspicious-lock]}
     (locking (tracking/lock-for file)

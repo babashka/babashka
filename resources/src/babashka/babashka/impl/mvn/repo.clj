@@ -125,22 +125,12 @@
   [{:keys [mvn/local-repo]}]
   (or local-repo (user-local-repo)))
 
-(def ^:private path-segment-names
-  {\\ "-BACKSLASH-" \/ "-SLASH-" \: "-COLON-" \" "-QUOTE-" \< "-LT-"
-   \> "-GT-" \| "-PIPE-" \? "-QMARK-" \* "-ASTERISK-"})
-
-(defn- tracking-id
-  "Returns the id of repo with the characters a file name cannot contain replaced."
-  [repo]
-  (let [id (str/escape (:id repo) path-segment-names)]
-    (get {"." "-DOT-" ".." "-DOTDOT-"} id id)))
-
 (defn- tracking-key
   "Returns <id>-<sha1 of the configured URL> for repo."
   [repo]
   (let [url (or (:display-url repo) (:url repo))
         sha1 (.digest (java.security.MessageDigest/getInstance "SHA-1") (.getBytes ^String url "UTF-8"))]
-    (str (tracking-id repo) "-" (format "%040x" (BigInteger. 1 sha1)))))
+    (str (coords/path-segment (:id repo)) "-" (format "%040x" (BigInteger. 1 sha1)))))
 
 (defn- record-remote!
   "Writes to _remote.repositories that file-name came from the repository with tracking key repo-key."
@@ -173,7 +163,7 @@
     (or (empty? repos)
         (empty? ids)
         (contains? ids "")
-        (boolean (some #(contains? ids (tracking-id %)) repos)))))
+        (boolean (some #(contains? ids (coords/path-segment (:id %))) repos)))))
 
 (defn- download!
   "Downloads the file named remote-name in the artifact's directory of repo
