@@ -56,6 +56,7 @@ Thanks to all [sponsors](https://github.com/sponsors/borkdude) who make this wor
     - Replace characters such as `:` and `/` of a repository id in the file name of cached version metadata
     - Do not use a cached dependency if its path on disk differs in case from the coordinate. Set the system property `aether.lrm.enhanced.verifyRealPath` to `false` to use it
     - The expressions `${project.build.sourceEncoding}`, `${project.reporting.outputEncoding}` and `${project.build.outputTimestamp}` have a default value in every POM
+    - Support the system properties `maven.user.settings` and `maven.user.conf` for the location of `settings.xml`
     - Fix HTTP 407 from a proxy with a password when `add-deps` runs after an HTTP request
     - Resolving dependencies through a proxy with a password no longer sets the `jdk.http.auth.tunneling.disabledSchemes` system property
     - Send a wrong proxy password once instead of 16 times when downloading a dependency, and include the HTTP 407 in the error

@@ -89,12 +89,13 @@
      :active-profiles (mapv text (some-> (child root "activeProfiles") (children "activeProfile")))}))
 
 (defn- user-settings-file
-  "~/.m2/settings.xml, read from user.home at call time."
+  "Returns the system property maven.user.settings, or the path of settings.xml in the Maven user directory by default."
   []
-  (str (fs/path (System/getProperty "user.home") ".m2" "settings.xml")))
+  (or (System/getProperty "maven.user.settings")
+      (env/user-conf-file "settings.xml")))
 
 (defn read-settings
-  "The user settings, or an empty map when there is no settings.xml."
+  "Returns the user settings, or an empty map if the settings file is absent."
   []
   (let [f (user-settings-file)]
     (if (fs/exists? f)

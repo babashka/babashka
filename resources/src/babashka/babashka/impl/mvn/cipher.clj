@@ -9,6 +9,7 @@
   plexus-sec-dispatcher, Apache License 2.0, see NOTICE.md."
   {:no-doc true}
   (:require [babashka.fs :as fs]
+            [babashka.impl.mvn.env :as env]
             [babashka.impl.mvn.xml :refer [child-text]]
             [clojure.string :as str])
   (:import [java.security MessageDigest]
@@ -49,11 +50,10 @@
     (String. (.doFinal cipher ciphertext) "UTF-8")))
 
 (defn- security-file
-  "settings-security.xml: the settings.security system property, or the
-  one in ~/.m2."
+  "Returns the system property settings.security, or the path of settings-security.xml in the Maven user directory by default."
   []
   (or (System/getProperty "settings.security")
-      (str (fs/path (System/getProperty "user.home") ".m2" "settings-security.xml"))))
+      (env/user-conf-file "settings-security.xml")))
 
 (defn- read-master
   "The encrypted master from a settings-security.xml, following one

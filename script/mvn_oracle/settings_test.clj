@@ -335,6 +335,35 @@
                               (parse props))
             props)))))
 
+(deftest settings-file-test
+  (fs/with-temp-dir [dir {}]
+    (let [write (fn [file id]
+                  (fs/create-dirs (fs/parent (fs/file dir file)))
+                  (spit (fs/file dir file) (str "<settings><servers><server><id>" id "</id></server></servers></settings>")))
+          server-ids (fn [props]
+                       (let [props (into {"user.home" (str dir)} (map (fn [[k v]] [k (str (fs/path dir v))])) props)
+                             old (into {} (map (fn [k] [k (System/getProperty k)])) (keys props))]
+                         (try
+                           (doseq [[k v] props] (System/setProperty k v))
+                           (vec (keys (:servers (settings/read-settings))))
+                           (finally
+                             (doseq [[k v] old]
+                               (if v (System/setProperty k v) (System/clearProperty k)))))))]
+      (write ".m2/settings.xml" "home")
+      (write "conf/settings.xml" "conf")
+      (write "other.xml" "other")
+      (testing "settings are read from ~/.m2 by default"
+        (is (= ["home"] (server-ids {}))))
+      (testing "maven.user.conf replaces ~/.m2"
+        (is (= ["conf"] (server-ids {"maven.user.conf" "conf"}))))
+      (testing "maven.user.settings takes precedence over maven.user.conf"
+        (is (= ["other"] (server-ids {"maven.user.settings" "other.xml"})))
+        (is (= ["other"] (server-ids {"maven.user.settings" "other.xml" "maven.user.conf" "conf"}))))
+      (testing "a missing file gives empty settings"
+        (is (= [] (server-ids {"maven.user.settings" "none.xml"})))
+        (is (= [] (server-ids {"maven.user.settings" "none.xml" "maven.user.conf" "conf"})))
+        (is (= [] (server-ids {"maven.user.conf" "none"})))))))
+
 (deftest local-repository-test
   (testing "localRepository in settings.xml is ignored"
     (fs/with-temp-dir [home {}]
