@@ -82,8 +82,10 @@
           (testing (str property "=" value)
             (System/setProperty property value)
             (try
-              (is (= ["pom" [[:repo "/host.pom" "secret" nil] [:other "/a.pom" token nil]]]
-                     (fetch "/host.pom" (dissoc opts :auth))))
+              (is (= ["pom" [[:repo "/host.pom" "secret" "Bearer t"] [:other "/a.pom" token (when token "Bearer t")]]]
+                     (fetch "/host.pom" {:headers {"Job-Token" "secret" "Authorization" "Bearer t"}})))
+              (is (= ["pom" [[:repo "/host.pom" "secret" basic] [:other "/a.pom" token nil]]]
+                     (fetch "/host.pom" opts)))
               (finally (System/clearProperty property)))))))))
 
 (deftest invalid-redirect-test

@@ -153,7 +153,7 @@
   [{:keys [repo-id auth headers] {:keys [username password] :as proxy} :proxy}]
   (let [proxy-auth? (and username password)
         scoped? (and (seq headers) (origin-scoped-headers? repo-id))
-        manual? (or proxy-auth? scoped?)]
+        manual? (or proxy-auth? (seq headers))]
     (cond-> {:as :stream
              :throw false
              :timeout 120000
@@ -300,9 +300,7 @@
         (cond-> (assoc request :uri (str to))
           (not (same-origin? (URI. (:uri request)) to))
           (-> (dissoc :basic-auth)
-              (update :headers (if scoped-headers
-                                 (constantly {"User-Agent" (user-agent)})
-                                 #(into {} (remove (fn [[k _]] (#{"authorization" "cookie"} (str/lower-case (name k))))) %)))))))))
+              (cond-> scoped-headers (assoc :headers {"User-Agent" (user-agent)}))))))))
 
 (def ^:private max-redirects 4)
 
