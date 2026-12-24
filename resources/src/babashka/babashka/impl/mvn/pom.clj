@@ -146,17 +146,27 @@
     (throw (ex-info (str "'" prefix (str/join "." path) "." tag "' must be unique but found duplicate " duplicate ".")
                     {:type ::invalid}))))
 
+(defn- check-relative-path
+  "Throws an ex-info with :type ::invalid if the relativePath of the parent
+  contains one of the characters :\"<>|?*."
+  [parent]
+  (when-let [c (some->> (x/child-text parent "relativePath") reverse (some (set ":\"<>|?*")))]
+    (throw (ex-info (str "'parent.relativePath' must not contain any of these characters :\"<>|?* but found " c)
+                    {:type ::invalid}))))
+
 (defn parse
   "Returns the raw model of a POM.
   Throws an ex-info with :type ::unreadable if the text does not parse.
   Throws an ex-info with :type ::invalid if strict is true and the POM
-  declares a dependency or plugin twice."
+  declares a dependency or plugin twice or has an invalid relativePath."
   [s & {:keys [strict]}]
   (let [root (try (x/parse s)
                   (catch Exception e
                     (throw (ex-info (ex-message e) {:type ::unreadable} e))))
         parent (x/child root "parent")]
-    (when strict (check-duplicates root))
+    (when strict
+      (when parent (check-relative-path parent))
+      (check-duplicates root))
     (merge (gav root)
            {:model-version (x/child-text root "modelVersion")
             :packaging (or (x/child-text root "packaging") "jar")

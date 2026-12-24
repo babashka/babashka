@@ -256,6 +256,15 @@
     (testing "parse with :strict names the duplicate dependency"
       (is (thrown-with-msg? clojure.lang.ExceptionInfo #"'dependencies.dependency' must be unique but found duplicate medley:medley:jar"
                             (pom/parse parent :strict true))))
+    (doseq [[path c] [["g:par:1" ":"] ["../a*b" "*"] ["a|b" "|"] ["a?b:c" ":"]]
+            :let [text (pom "<parent><groupId>org.example</groupId><artifactId>p</artifactId><version>1</version><relativePath>" path "</relativePath></parent><artifactId>c</artifactId>")]]
+      (testing (str "parse with :strict rejects relativePath " path)
+        (is (= (str "'parent.relativePath' must not contain any of these characters :\"<>|?* but found " c)
+               (try (pom/parse text :strict true) nil (catch clojure.lang.ExceptionInfo e (ex-message e)))))
+        (is (= path (:relative-path (:parent (pom/parse text)))))))
+    (testing "parse with :strict accepts relativePath ../a/b and ..\\a"
+      (doseq [path ["../a/b" "..\\a"]]
+        (is (= path (:relative-path (:parent (pom/parse (pom "<parent><relativePath>" path "</relativePath></parent>") :strict true)))))))
     (testing "a parent from a repository can declare a duplicate dependency"
       (is (= "1.4.0" (medley (pom/effective-model (pom/parse child :strict true)
                                                   {:read-pom (constantly parent) :basedir "/checkout" :cache (atom {})})))))
