@@ -405,6 +405,18 @@
             (String. buf 0 off)
             (recur (+ off n))))))))
 
+(defn- fetch
+  "Requests url and returns the result of calling on-ok with the response, or nil if the file is absent.
+  Closes the response body."
+  [url opts on-ok]
+  (let [{:keys [status] :as response} (request! url (merge (request-opts opts) (select-keys opts [:repo-id :repo-url :label])))]
+    (try
+      (cond
+        (= 200 status) (on-ok response)
+        (#{404 410} status) nil
+        :else (throw (status-error url response)))
+      (finally (close-body response)))))
+
 (defn fetch-checksum-text
   "Returns the contents of the checksum file at url as a string, or nil if the file is absent.
   Reads at most 8193 characters."
@@ -412,13 +424,7 @@
   (if (file-url? url)
     (let [f (file-url->path url)]
       (when (fs/exists? f) (read-checksum-text (fs/file f))))
-    (let [{:keys [status body] :as response} (request! url (merge (request-opts opts) (select-keys opts [:repo-id :repo-url :label])))]
-      (try
-        (cond
-          (= 200 status) (read-checksum-text body)
-          (#{404 410} status) nil
-          :else (throw (status-error url response)))
-        (finally (close-body response))))))
+    (fetch url opts (comp read-checksum-text :body))))
 
 (defn- included-checksums
   "Returns the checksums in the response headers of a file as [extension algorithm checksum] vectors, sha1 first.
@@ -442,22 +448,18 @@
 (defn- fetch-to-file
   "Writes the contents of url to dest and prints the download on stderr.
   Returns a map with the :included checksums of the response, or nil if the file is absent."
-  [url dest {:keys [repo-id repo-url label] :as opts}]
+  [url dest {:keys [repo-id label] :as opts}]
   (if (file-url? url)
     (let [f (file-url->path url)]
       (when (fs/exists? f)
         (printerrln "Downloading:" label "from" repo-id)
         (fs/copy f dest {:replace-existing true})
         {}))
-    (let [{:keys [status body headers] :as response} (request! url (assoc (request-opts opts) :repo-id repo-id :repo-url repo-url :label label))]
-      (try
-        (cond
-          (= 200 status) (do (printerrln "Downloading:" label "from" repo-id)
-                             (io/copy body (io/file dest))
-                             {:included (included-checksums headers)})
-          (#{404 410} status) nil
-          :else (throw (status-error url response)))
-        (finally (close-body response))))))
+    (fetch url opts
+           (fn [{:keys [body headers]}]
+             (printerrln "Downloading:" label "from" repo-id)
+             (io/copy body (io/file dest))
+             {:included (included-checksums headers)}))))
 
 (defn- hex [^bytes bs]
   (apply str (map #(format "%02x" (bit-and % 0xff)) bs)))
