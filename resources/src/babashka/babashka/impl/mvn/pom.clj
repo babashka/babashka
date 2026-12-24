@@ -407,23 +407,25 @@
   (or (some #(str/starts-with? k %) ["java." "os." "maven."])
       (contains? #{"file.separator" "path.separator" "line.separator" "revision" "changelist" "sha1"} k)))
 
-(def ^:private default-values
-  {"maven.repo.central" "https://repo.maven.apache.org/maven2"
-   "project.build.sourceEncoding" "UTF-8"
+(def ^:private default-properties
+  {"project.build.sourceEncoding" "UTF-8"
    "project.reporting.outputEncoding" "UTF-8"
    "project.build.outputTimestamp" "1980-02-01T00:00:00Z"})
 
+(def ^:private default-values
+  {"maven.repo.central" "https://repo.maven.apache.org/maven2"})
+
 (defn- interpolator
   "Returns a function that resolves expressions in Maven's order: basedir,
-  project. and pom. model expressions, the POM's properties, system
-  properties and the environment, unprefixed model expressions, then
-  default-values.
+  project. and pom. model expressions, the POM's properties,
+  default-properties, system properties and the environment, unprefixed
+  model expressions, then default-values.
   Resolves only safe-expression? system properties if external is true."
   [model basedir external]
   (let [{dirs :basedir :keys [prefixed unprefixed]} (model-values model basedir)
         properties (:properties model)
         restricted (restricted? external)
-        lookup (fn [k] (or (get dirs k) (get prefixed k) (get properties k)
+        lookup (fn [k] (or (get dirs k) (get prefixed k) (get properties k) (get default-properties k)
                            (when (or (not restricted) (safe-expression? k))
                              (property-value k))
                            (get unprefixed k) (get default-values k)))]

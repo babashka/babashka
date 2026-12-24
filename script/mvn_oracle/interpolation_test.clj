@@ -78,18 +78,27 @@
       (with-property "bb.test" "1"
         #(doseq [expression ["${env.PATH}" "${user.home}" "${bb.test}"]]
            (is (= expression (resolved expression))))))
-    (testing "${java.version}, ${os.name}, ${maven.bb.test}, ${revision} and ${file.separator} resolve"
+    (testing "${java.version}, ${os.name}, ${maven.bb.test}, ${revision}, ${changelist}, ${sha1} and the separators resolve"
       (is (= (System/getProperty "java.version") (resolved "${java.version}")))
       (is (= (System/getProperty "os.name") (resolved "${os.name}")))
-      (is (= (System/getProperty "file.separator") (resolved "${file.separator}")))
+      (doseq [k ["file.separator" "path.separator" "line.separator"]]
+        (is (= (System/getProperty k) (resolved (str "${" k "}")))))
       (with-property "maven.bb.test" "1" #(is (= "1" (resolved "${maven.bb.test}"))))
-      (with-property "revision" "2" #(is (= "2" (resolved "${revision}")))))
+      (doseq [k ["revision" "changelist" "sha1"]]
+        (with-property k "2" #(is (= "2" (resolved (str "${" k "}")))))))
     (testing "${maven.repo.central} is the URL of Maven Central by default"
       (is (= "https://repo.maven.apache.org/maven2" (resolved "${maven.repo.central}"))))
     (testing "${project.build.sourceEncoding}, ${project.reporting.outputEncoding} and ${project.build.outputTimestamp} have a default"
       (is (= "UTF-8" (resolved "${project.build.sourceEncoding}")))
       (is (= "UTF-8" (resolved "${project.reporting.outputEncoding}")))
       (is (= "1980-02-01T00:00:00Z" (resolved "${project.build.outputTimestamp}"))))
+    (testing "the default of ${project.build.sourceEncoding} takes precedence over a system property"
+      (with-property "project.build.sourceEncoding" "ISO-8859-1"
+        #(do (is (= "UTF-8" (property (model "<properties><p>${project.build.sourceEncoding}</p></properties>") "p")))
+             (with-property "maven.model.dependencyInterpolation.full" "true"
+               (fn [] (is (= "UTF-8" (resolved "${project.build.sourceEncoding}"))))))))
+    (testing "the system property maven.repo.central takes precedence over the default"
+      (with-property "maven.repo.central" "https://example.com" #(is (= "https://example.com" (resolved "${maven.repo.central}")))))
     (testing "a property of the POM takes precedence over the default"
       (is (= "ISO-8859-1" (property (external "<properties><project.build.sourceEncoding>ISO-8859-1</project.build.sourceEncoding><p>${project.build.sourceEncoding}</p></properties>") "p"))))
     (testing "a profile with a file activation is inactive"
