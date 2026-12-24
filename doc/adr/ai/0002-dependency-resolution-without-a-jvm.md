@@ -260,6 +260,9 @@ including credentials and redirects.
 - The expressions `${project.build.sourceEncoding}`, `${project.reporting.outputEncoding}` and `${project.build.outputTimestamp}` have a default value in every POM
 - Support the system properties `maven.user.settings` and `maven.user.conf` for the location of `settings.xml`
 - Reject a `:local/root` with a POM that declares a dependency or plugin twice, has a version such as `1SNAPSHOT` or `1:2`, has a parent with a `relativePath` such as `g:a:1`, or has a repository id `local` or one with a character such as `:`
+
+## Behavior changes for a proxy with a password
+
 - Fix HTTP 407 from a proxy with a password when `add-deps` runs after an HTTP request
 - Resolving dependencies through a proxy with a password no longer sets the `jdk.http.auth.tunneling.disabledSchemes` system property
 - Send a wrong proxy password once instead of 16 times when downloading a dependency, and include the HTTP 407 in the error
