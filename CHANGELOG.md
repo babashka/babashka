@@ -42,7 +42,8 @@ Thanks to all [sponsors](https://github.com/sponsors/borkdude) who make this wor
     - Ignore profiles activated by a file in the POM of a dependency
     - Set the system property `maven.model.dependencyInterpolation.full` to `true` to restore both
     - Ignore a repository declared in a POM if its id is already configured
-    - Reject a Maven coordinate that contains `..`, `/`, `\` or `:`
+    - Reject a Maven coordinate that is `..` or contains `/`, `\` or `:`, and a group with an empty segment such as `a..b`
+    - The error for a missing dependency names every repository that was tried
     - Download a cached dependency again if it came from a repository that is not configured, or that has `:releases` or `:snapshots` disabled for its version
     - Do not use a cached dependency that came from a repository if none is configured
     - The bb resolver also retries HTTP 502 and HTTP 504. The system properties are now named `aether.transport.http.retryHandler.*`
