@@ -183,6 +183,18 @@
             :relocation (some-> (x/child root "distributionManagement") (x/child "relocation") gav)
             :build (build (x/child root "build"))})))
 
+(defn with-source
+  "Returns the result of calling f.
+  Prefixes the message of an ex-info with :type ::unreadable, ::invalid or
+  ::unresolvable that f throws with source.
+  source is a description of the POM, or a delay of one."
+  [source f]
+  (try (f)
+       (catch clojure.lang.ExceptionInfo e
+         (if (#{::unreadable ::invalid ::unresolvable} (:type (ex-data e)))
+           (throw (ex-info (str "Error in " (force source) ": " (ex-message e)) (ex-data e) e))
+           (throw e)))))
+
 ;; Profiles
 
 (defn- negated [s]
@@ -531,7 +543,10 @@
                         (read parent)
                         (when (and resolve-version (coords/version-range? (:version parent)))
                           (read (assoc parent :version (resolve-version parent (:repositories model))))))
-              parent-raw (or (:raw found) (some-> (:text found) (parse :strict (and (some? (:basedir found)) (not external)))))
+              parse-parent #(parse (:text found) :strict (and (some? (:basedir found)) (not external)))
+              parent-raw (cond (:raw found) (:raw found)
+                               (:file found) (with-source (str "parent POM " (:file found)) parse-parent)
+                               (:text found) (parse-parent))
               parent-dir (:basedir found)]
           (when-not parent-raw
             (throw (ex-info (str "Could not find parent POM " (:group parent) ":" (:artifact parent) ":" (:version parent))

@@ -183,11 +183,22 @@
        optional (assoc :optional true)
        (seq exclusions) (assoc :exclusions (into #{} (map #(symbol (:group %) (:artifact %))) exclusions)))]))
 
+(defn- pom-source
+  "Returns a description of the POM in text with its coordinates and file.
+  file is the path of the POM, or nil if it is not on disk."
+  [text file]
+  (let [gav (try (str/join ":" (remove nil? (pom/coordinates (pom/parse text))))
+                 (catch clojure.lang.ExceptionInfo _ nil))]
+    (cond (str/blank? gav) (str "POM" (when file (str " " file)))
+          file (str "POM " gav " (" file ")")
+          :else (str "POM " gav))))
+
 (defn model-from-text
   "The effective model of a POM given as text, parents and BOMs from the
   repositories in config."
   [text config]
-  (pom/effective-model (pom/parse text :strict true) (dissoc (pom-ctx config) :external)))
+  (pom/with-source (delay (pom-source text nil))
+    #(pom/effective-model (pom/parse text :strict true) (dissoc (pom-ctx config) :external))))
 
 (declare read-local-pom)
 
@@ -432,7 +443,7 @@
                 (if (fs/directory? f) (fs/file f "pom.xml") f)))
           on-disk (when (and f (fs/exists? f))
                     (let [text (slurp f)
-                          [g a v] (pom/coordinates (pom/parse text))]
+                          [g a v] (pom/coordinates (pom/with-source (str "parent POM " (fs/canonicalize f)) #(pom/parse text)))]
                       (when (and (= [group artifact] [g a])
                                  (if (coords/version-range? version)
                                    (version/in-range? v version)
@@ -443,12 +454,14 @@
 
 (defn- local-model [{:keys [deps/root]} config]
   (let [root (str (fs/canonicalize root))
-        text (slurp (fs/file root "pom.xml"))]
-    (pom/effective-model (pom/parse text :strict true)
-                         {:read-pom (read-local-pom config)
-                          :resolve-version (partial parent-version config)
-                          :cache (model-cache)
-                          :basedir root})))
+        file (fs/file root "pom.xml")
+        text (slurp file)]
+    (pom/with-source (delay (pom-source text file))
+      #(pom/effective-model (pom/parse text :strict true)
+                            {:read-pom (read-local-pom config)
+                             :resolve-version (partial parent-version config)
+                             :cache (model-cache)
+                             :basedir root}))))
 
 (defmethod ext/coord-deps :pom
   [_lib coord _manifest config]
