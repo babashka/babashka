@@ -3,6 +3,7 @@
   {:no-doc true}
   (:require [babashka.fs :as fs]
             [babashka.http-client :as http]
+            [babashka.http-client.interceptors :as interceptors]
             [clojure.java.io :as io]
             [clojure.string :as str])
   (:import [java.net InetSocketAddress Proxy Socket URI URL]
@@ -153,6 +154,7 @@
            :throw false
            :timeout 120000
            :client (client-for proxy)
+           :decompress-body false
            :scoped-headers (origin-scoped-headers? repo-id)
            :headers (merge (when-not (some #(.equalsIgnoreCase "User-Agent" ^String %) (keys headers))
                              {"User-Agent" (user-agent)})
@@ -399,7 +401,7 @@
   (let [{:keys [status] :as response} (request! url (merge (request-opts opts) (select-keys opts [:repo-id :repo-url :label])))]
     (try
       (cond
-        (= 200 status) (on-ok response)
+        (= 200 status) (on-ok ((:response interceptors/decompress-body) (dissoc response :request)))
         (#{404 410} status) nil
         :else (throw (status-error url response)))
       (finally (close-body response)))))
