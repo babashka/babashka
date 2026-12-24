@@ -61,7 +61,8 @@
               (when (and (= 'clojure.data.json-test n) (windows?))
                 (println "Skipping data.json-test/pretty-print-nonescaped-unicode on Windows (line ending mismatch)")
                 (alter-meta! (resolve 'clojure.data.json-test/pretty-print-nonescaped-unicode) assoc :skip-bb true))
-              (doseq [v ('{compliment.sources.t-namespaces [ns-completion]
+              (doseq [v ('{clojure.tools.build.tasks.test-uber [test-conflicts-but-files]
+                           compliment.sources.t-namespaces [ns-completion]
                            compojure.response-test [render-test]
                            compojure.route-test [files-route head-method resources-route]
                            lambdaisland.regal.parse-test [whitespace-round-trip]
