@@ -151,7 +151,7 @@
   "The default interceptors, with a decompress-body that skips every status but 200."
   (mapv (fn [interceptor]
           (cond-> interceptor
-            (= interceptors/decompress-body interceptor)
+            (= ::interceptors/decompress (:name interceptor))
             (update :response (fn [f] #(cond-> % (= 200 (:status %)) f)))))
         interceptors/default-interceptors))
 
