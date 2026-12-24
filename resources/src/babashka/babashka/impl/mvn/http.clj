@@ -299,6 +299,10 @@
 
 (def ^:private max-redirects 4)
 
+(defn- close-body [{:keys [body]}]
+  (when (instance? java.io.Closeable body)
+    (.close ^java.io.Closeable body)))
+
 (defn- send-once
   "Sends request and follows redirects."
   [{:keys [tunnel proxy-authorization manual-redirects] :as first-request}]
@@ -311,10 +315,13 @@
                        (http/request (cond-> (dissoc request :tunnel :proxy-authorization)
                                        proxy-authorization
                                        (assoc-in [:headers "Proxy-Authorization"] proxy-authorization))))
-            next-request (when (< redirects max-redirects) (redirect first-request (:uri request) response))]
+            next-request (when (< redirects max-redirects)
+                           (try (redirect first-request (:uri request) response)
+                                (catch Exception e
+                                  (close-body response)
+                                  (throw e))))]
         (if next-request
-          (do (when (instance? java.io.Closeable (:body response))
-                (.close ^java.io.Closeable (:body response)))
+          (do (close-body response)
               (recur next-request (inc redirects)))
           response)))))
 
@@ -338,12 +345,11 @@
   [request repo-id]
   (let [{cnt :count codes :codes :as config} (retry-config repo-id)]
     (loop [n 1]
-      (let [{:keys [status headers body] :as response} (send-request request cnt)
+      (let [{:keys [status headers] :as response} (send-request request cnt)
             wait (when (and (<= n cnt) (contains? codes status))
                    (retry-wait (get headers "retry-after") n config))]
         (if wait
-          (do (when (instance? java.io.Closeable body)
-                (.close ^java.io.Closeable body))
+          (do (close-body response)
               (when (pos? wait)
                 (Thread/sleep (long wait)))
               (recur (inc n)))

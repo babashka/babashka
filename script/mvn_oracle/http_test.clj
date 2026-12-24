@@ -3,6 +3,7 @@
 ;; Run: ./bb -cp resources/src/babashka script/mvn_oracle/http_test.clj
 (ns http-test
   (:require [babashka.fs :as fs]
+            [babashka.http-client :as http-client]
             [babashka.impl.mvn.http :as http]
             [clojure.string :as str]
             [clojure.test :as t :refer [deftest is testing]]
@@ -84,6 +85,17 @@
               (is (= ["pom" [[:repo "/host.pom" "secret" nil] [:other "/a.pom" token nil]]]
                      (fetch "/host.pom" (dissoc opts :auth))))
               (finally (System/clearProperty property)))))))))
+
+(deftest invalid-redirect-test
+  (testing "a redirect to an invalid URL fails and closes the response body"
+    (let [closed (atom 0)
+          body (proxy [java.io.InputStream] []
+                 (read ([] -1) ([_] -1) ([_ _ _] -1))
+                 (close [] (swap! closed inc)))]
+      (with-redefs [http-client/request (fn [_] {:status 302 :headers {"location" "http://exa mple/x"} :body body})]
+        (is (thrown-with-msg? Exception #"Could not transfer .*Illegal character"
+                              (http/fetch-checksum-text "http://localhost/a.pom" {:repo-id "r" :headers {"Job-Token" "secret"}})))
+        (is (= 1 @closed))))))
 
 (let [{:keys [fail error]} (t/run-tests 'http-test)]
   (System/exit (if (zero? (+ fail error)) 0 1)))
