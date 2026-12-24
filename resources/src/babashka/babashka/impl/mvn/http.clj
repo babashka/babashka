@@ -20,16 +20,14 @@
 
 (defn- client-for
   "Returns an http client that goes through proxy, or connects directly if proxy is nil.
-  follow-redirects is :normal or :never.
-  Returns the same client for the same arguments."
-  [{:keys [host port] :as proxy} follow-redirects]
-  (let [k [proxy follow-redirects]]
-    (or (get @clients k)
-        (let [client (http/client (if proxy
-                                    {:proxy {:host host :port port} :follow-redirects follow-redirects}
-                                    (assoc http/default-client-opts :follow-redirects follow-redirects)))]
-          (swap! clients assoc k client)
-          client))))
+  The client does not follow redirects.
+  Returns the same client for the same proxy."
+  [{:keys [host port] :as proxy}]
+  (or (get @clients proxy)
+      (let [client (http/client (assoc (if proxy {:proxy {:host host :port port}} http/default-client-opts)
+                                       :follow-redirects :never))]
+        (swap! clients assoc proxy client)
+        client)))
 
 (defn- basic-auth-header [user password]
   (str "Basic " (.encodeToString (Base64/getEncoder) (.getBytes (str user ":" password) "UTF-8"))))
@@ -151,21 +149,17 @@
 (defn- request-opts
   "Returns request options for a repository's :repo-id, :auth, :proxy and :headers."
   [{:keys [repo-id auth headers] {:keys [username password] :as proxy} :proxy}]
-  (let [proxy-auth? (and username password)
-        scoped? (and (seq headers) (origin-scoped-headers? repo-id))
-        manual? (or proxy-auth? (seq headers))]
-    (cond-> {:as :stream
-             :throw false
-             :timeout 120000
-             :headers (merge (when-not (some #(.equalsIgnoreCase "User-Agent" ^String %) (keys headers))
-                               {"User-Agent" (user-agent)})
-                             headers)}
-      auth (assoc :basic-auth auth)
-      (or proxy manual?) (assoc :client (client-for proxy (if manual? :never :normal)))
-      manual? (assoc :manual-redirects true)
-      scoped? (assoc :scoped-headers true)
-      proxy-auth? (assoc :tunnel (tunnel-for proxy)
-                         :proxy-authorization (basic-auth-header username password)))))
+  (cond-> {:as :stream
+           :throw false
+           :timeout 120000
+           :client (client-for proxy)
+           :scoped-headers (origin-scoped-headers? repo-id)
+           :headers (merge (when-not (some #(.equalsIgnoreCase "User-Agent" ^String %) (keys headers))
+                             {"User-Agent" (user-agent)})
+                           headers)}
+    auth (assoc :basic-auth auth)
+    (and username password) (assoc :tunnel (tunnel-for proxy)
+                                   :proxy-authorization (basic-auth-header username password))))
 
 (defn- retry-config
   "Returns the :count, :interval, :interval-max and :codes of the retries for repo-id.
@@ -236,10 +230,10 @@
        (not-any? #(contains? final-failures (.getName ^Class %)) (cons (class e) (supers (class e))))))
 
 (defn- tunnel-request
-  "Sends a request for an https URL through :tunnel without following redirects.
+  "Sends a GET request for an https URL through :tunnel without following redirects.
   Returns a map with :status, :headers and :body.
   Returns the response of the proxy with its host and port as :proxy if it refuses the tunnel."
-  [{:keys [method uri headers basic-auth as timeout tunnel]}]
+  [{:keys [uri headers basic-auth timeout tunnel]}]
   (let [^HttpsURLConnection conn (.openConnection (URL. uri) Proxy/NO_PROXY)]
     (doto conn
       (.setSSLSocketFactory tunnel)
@@ -247,7 +241,6 @@
       (.setUseCaches false)
       (.setConnectTimeout timeout)
       (.setReadTimeout timeout)
-      (.setRequestMethod (str/upper-case (name method)))
       (.setRequestProperty "Accept" "*/*"))
     (when-let [[user pass] basic-auth]
       (.setRequestProperty conn "Authorization"
@@ -263,9 +256,7 @@
                                 (when k
                                   [(str/lower-case k) (if (= 1 (count vs)) (first vs) (vec vs))])))
                         (.getHeaderFields conn))
-         :body (if (= :string as)
-                 (if body (with-open [in body] (slurp in)) "")
-                 body)})
+         :body body})
       (catch Exception e
         (or (some (comp ::refusal ex-data) (take-while some? (iterate ex-cause e)))
             (throw e))))))
@@ -310,25 +301,23 @@
 
 (defn- send-once
   "Sends request and follows redirects."
-  [{:keys [tunnel proxy-authorization manual-redirects] :as first-request}]
-  (if-not manual-redirects
-    (http/request first-request)
-    (loop [request first-request
-           redirects 0]
-      (let [response (if (and tunnel (= "https" (scheme (URI. (:uri request)))))
-                       (tunnel-request request)
-                       (http/request (cond-> (dissoc request :tunnel :proxy-authorization)
-                                       proxy-authorization
-                                       (assoc-in [:headers "Proxy-Authorization"] proxy-authorization))))
-            next-request (when (< redirects max-redirects)
-                           (try (redirect first-request (:uri request) response)
-                                (catch Exception e
-                                  (close-body response)
-                                  (throw e))))]
-        (if next-request
-          (do (close-body response)
-              (recur next-request (inc redirects)))
-          response)))))
+  [{:keys [tunnel proxy-authorization] :as first-request}]
+  (loop [request first-request
+         redirects 0]
+    (let [response (if (and tunnel (= "https" (scheme (URI. (:uri request)))))
+                     (tunnel-request request)
+                     (http/request (cond-> (dissoc request :tunnel :proxy-authorization)
+                                     proxy-authorization
+                                     (assoc-in [:headers "Proxy-Authorization"] proxy-authorization))))
+          next-request (when (< redirects max-redirects)
+                         (try (redirect first-request (:uri request) response)
+                              (catch Exception e
+                                (close-body response)
+                                (throw e))))]
+      (if next-request
+        (do (close-body response)
+            (recur next-request (inc redirects)))
+        response))))
 
 ;; The JDK client retries once by itself if a connection closes before any response byte.
 (defn- send-request
@@ -364,9 +353,9 @@
   "A request with a transport failure reported as Aether reports it: what
   could not be transferred, from which repository, and why. An unresolved
   host has no message of its own, so the host stands in."
-  [method url {:keys [repo-id repo-url label] :as opts}]
+  [url {:keys [repo-id repo-url label] :as opts}]
   (try
-    (send-with-retries (assoc opts :method method :uri url) repo-id)
+    (send-with-retries (assoc opts :uri url) repo-id)
     (catch Exception e
       (let [base (if (and label (str/ends-with? url label))
                    (subs url 0 (- (count url) (count label)))
@@ -412,15 +401,13 @@
   (if (file-url? url)
     (let [f (file-url->path url)]
       (when (fs/exists? f) (read-checksum-text (fs/file f))))
-    (let [{:keys [status body] :as response} (request! :get url (merge (request-opts opts) (select-keys opts [:repo-id :repo-url :label])))]
+    (let [{:keys [status body] :as response} (request! url (merge (request-opts opts) (select-keys opts [:repo-id :repo-url :label])))]
       (try
         (cond
           (= 200 status) (read-checksum-text body)
           (#{404 410} status) nil
           :else (throw (status-error url response)))
-        (finally
-          (when (instance? java.io.Closeable body)
-            (.close ^java.io.Closeable body)))))))
+        (finally (close-body response))))))
 
 (defn- included-checksums
   "Returns the checksums in the response headers of a file as [extension algorithm checksum] vectors, sha1 first.
@@ -451,8 +438,7 @@
         (printerrln "Downloading:" label "from" repo-id)
         (fs/copy f dest {:replace-existing true})
         {}))
-    (let [{:keys [status body headers] :as response} (request! :get url (assoc (request-opts opts) :repo-id repo-id :repo-url repo-url :label label))]
-      ;; Close the response body for every status.
+    (let [{:keys [status body headers] :as response} (request! url (assoc (request-opts opts) :repo-id repo-id :repo-url repo-url :label label))]
       (try
         (cond
           (= 200 status) (do (printerrln "Downloading:" label "from" repo-id)
@@ -460,9 +446,7 @@
                              {:included (included-checksums headers)})
           (#{404 410} status) nil
           :else (throw (status-error url response)))
-        (finally
-          (when (instance? java.io.Closeable body)
-            (.close ^java.io.Closeable body)))))))
+        (finally (close-body response))))))
 
 (defn- hex [^bytes bs]
   (apply str (map #(format "%02x" (bit-and % 0xff)) bs)))

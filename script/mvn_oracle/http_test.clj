@@ -41,7 +41,11 @@
                                                    [:repo "/port.pom"] (url "localhost" :other "/a.pom")
                                                    [:repo "/host.pom"] (url "127.0.0.1" :other "/a.pom")
                                                    [:repo "/back.pom"] (url "localhost" :other "/back.pom")
-                                                   [:other "/back.pom"] (url "LOCALHOST" :repo "/a.pom")}
+                                                   [:other "/back.pom"] (url "LOCALHOST" :repo "/a.pom")
+                                                   [:repo "/4.pom"] "/3.pom"
+                                                   [:repo "/3.pom"] "/2.pom"
+                                                   [:repo "/2.pom"] "/same.pom"
+                                                   [:repo "/5.pom"] "/4.pom"}
                                                   [id uri])]
                                 (if location
                                   {:status 302 :headers {"Location" location}}
@@ -88,6 +92,21 @@
                      (fetch "/host.pom" opts)))
               (finally (System/clearProperty property)))))))))
 
+(deftest redirect-without-headers-test
+  (with-redirecting-repo
+    (fn [fetch]
+      (testing "a redirect to the same origin keeps the credentials"
+        (is (= ["pom" [[:repo "/same.pom" nil "Basic dTpw"] [:repo "/a.pom" nil "Basic dTpw"]]]
+               (fetch "/same.pom" {:auth ["u" "p"]}))))
+      (testing "a redirect to another host drops the credentials"
+        (is (= ["pom" [[:repo "/host.pom" nil "Basic dTpw"] [:other "/a.pom" nil nil]]]
+               (fetch "/host.pom" {:auth ["u" "p"]}))))
+      (testing "a request follows 4 redirects"
+        (is (= ["/4.pom" "/3.pom" "/2.pom" "/same.pom" "/a.pom"]
+               (map second (second (fetch "/4.pom" {}))))))
+      (testing "a request fails after 4 redirects"
+        (is (thrown-with-msg? Exception #"HTTP 302" (fetch "/5.pom" {})))))))
+
 (deftest invalid-redirect-test
   (testing "a redirect to an invalid URL fails and closes the response body"
     (let [closed (atom 0)
@@ -96,7 +115,7 @@
                  (close [] (swap! closed inc)))]
       (with-redefs [http-client/request (fn [_] {:status 302 :headers {"location" "http://exa mple/x"} :body body})]
         (is (thrown-with-msg? Exception #"Could not transfer .*Illegal character"
-                              (http/fetch-checksum-text "http://localhost/a.pom" {:repo-id "r" :headers {"Job-Token" "secret"}})))
+                              (http/fetch-checksum-text "http://localhost/a.pom" {:repo-id "r"})))
         (is (= 1 @closed))))))
 
 (let [{:keys [fail error]} (t/run-tests 'http-test)]
