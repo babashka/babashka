@@ -3,7 +3,6 @@
   {:no-doc true}
   (:require [babashka.fs :as fs]
             [babashka.http-client :as http]
-            [babashka.http-client.interceptors :as interceptors]
             [clojure.java.io :as io]
             [clojure.string :as str])
   (:import [java.net InetSocketAddress Proxy Socket URI URL]
@@ -147,14 +146,6 @@
   [repo-id]
   (Boolean/parseBoolean (or (first (config-values "aether.transport.http.originScopedHeaders" repo-id)) "true")))
 
-(def ^:private decompress-ok-body
-  "The default interceptors, with a decompress-body that skips every status but 200."
-  (mapv (fn [interceptor]
-          (cond-> interceptor
-            (= ::interceptors/decompress (:name interceptor))
-            (update :response (fn [f] #(cond-> % (= 200 (:status %)) f)))))
-        interceptors/default-interceptors))
-
 (defn- request-opts
   "Returns request options for a repository's :repo-id, :auth, :proxy and :headers."
   [{:keys [repo-id auth headers] {:keys [username password] :as proxy} :proxy}]
@@ -162,7 +153,6 @@
            :throw false
            :timeout 120000
            :client (client-for proxy)
-           :interceptors decompress-ok-body
            :scoped-headers (origin-scoped-headers? repo-id)
            :headers (merge (when-not (some #(.equalsIgnoreCase "User-Agent" ^String %) (keys headers))
                              {"User-Agent" (user-agent)})

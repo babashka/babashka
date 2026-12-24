@@ -52,13 +52,11 @@
                                                    [:repo "/3.pom"] "/2.pom"
                                                    [:repo "/2.pom"] "/same.pom"
                                                    [:repo "/5.pom"] "/4.pom"
-                                                   [:repo "/two.pom"] ["/a.pom" "/same.pom"]
-                                                   [:repo "/gzip.pom"] "/a.pom"}
+                                                   [:repo "/two.pom"] ["/a.pom" "/same.pom"]}
                                                   [id uri])]
                                 (cond
                                   location {:status 302 :body "moved"
-                                            :headers (cond-> {"Location" location}
-                                                       (= "/gzip.pom" uri) (assoc "Content-Encoding" "gzip"))}
+                                            :headers {"Location" location}}
                                   (= "/gzipped.pom" uri) {:status 200 :body (gzip "pom")
                                                           :headers {"Content-Encoding" "gzip"}}
                                   :else {:status 200 :body "pom"})))
@@ -115,8 +113,6 @@
                (fetch "/host.pom" {:auth ["u" "p"]}))))
       (testing "a redirect with 2 Location headers uses the first one"
         (is (= ["/two.pom" "/a.pom"] (map second (second (fetch "/two.pom" {}))))))
-      (testing "a redirect with Content-Encoding gzip and a plain body succeeds"
-        (is (= "pom" (first (fetch "/gzip.pom" {})))))
       (testing "HTTP 200 with Content-Encoding gzip returns the unpacked file"
         (is (= "pom" (first (fetch "/gzipped.pom" {})))))
       (testing "a request follows 4 redirects"
