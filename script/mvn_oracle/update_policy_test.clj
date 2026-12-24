@@ -158,7 +158,10 @@
       (testing (str "metadata with version " token " lists no versions")
         (is (= [] (versions (str "<versions><version>1</version><version>" token "</version></versions>"))))))
     (testing "metadata with latest ../1 lists no versions"
-      (is (= [] (versions "<latest>../1</latest><versions><version>1</version></versions>"))))))
+      (is (= [] (versions "<latest>../1</latest><versions><version>1</version></versions>"))))
+    (testing "artifact ../r throws"
+      (is (thrown-with-msg? IllegalArgumentException #"Invalid artifactId"
+                            (metadata/versions (str (fs/file dir "local-artifact")) [] {:group "g" :artifact "../r"}))))))
 
 (deftest metadata-nature-test
   (let [local (str (fs/file dir "local-nature"))

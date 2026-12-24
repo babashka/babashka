@@ -68,6 +68,22 @@
   <snapshotVersions><snapshotVersion><extension>jar</extension><value>07.20.3-20120809.112920-97</value><updated>20120809112920</updated></snapshotVersion></snapshotVersions>
   </versioning></metadata>")
 
+(deftest invalid-token-test
+  (let [remote (fs/file dir "remote-token")
+        meta-dir (fs/file remote "org/apache/maven/its/dep-mng5324/07.20.3-SNAPSHOT")
+        repo (repo/remote-repo {} ["test" {:url (str (.toURI remote))}])
+        resolved (fn [from to]
+                   (spit (fs/file meta-dir "maven-metadata.xml") (str/replace metadata-xml from to))
+                   (:version (metadata/resolve-snapshot (str (fs/file dir (str (gensym "local-token")))) [repo]
+                                                        (artifact "classifierA" "07.20.3-SNAPSHOT"))))]
+    (fs/create-dirs meta-dir)
+    (testing "metadata with valid versions names the build"
+      (is (= "07.20.3-20120809.112124-88" (resolved "" ""))))
+    (testing "metadata with snapshot version 1:2 names no build"
+      (is (= "07.20.3-SNAPSHOT" (resolved "07.20.3-20120809.112920-97" "1:2"))))
+    (testing "metadata with timestamp ../1 names no build"
+      (is (= "07.20.3-SNAPSHOT" (resolved "<timestamp>20120809.112920" "<timestamp>../1"))))))
+
 (deftest local-copy-test
   (let [local (str (fs/file dir "local2"))
         local-dir (fs/file local "org/apache/maven/its/dep-mng5324/07.20.3-SNAPSHOT")
