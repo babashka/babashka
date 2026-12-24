@@ -34,7 +34,7 @@ Thanks to all [sponsors](https://github.com/sponsors/borkdude) who make this wor
 - The GraalVM bump removes five root certificates, except on macOS amd64: emSign Root CA G1 and G2, emSign ECC Root CA G3, AAA Certificate Services and LuxTrust Global Root
 - Fix a segfault when creating a `babashka.ffi` callback on Linux aarch64 with a recent CPU
 - Bump `tools.deps` to `0.33.1664`
-- Dep resolution improvements ([details](doc/dep-resolution-changes.md))
+- Dep resolution improvements
 
 ### News
 
