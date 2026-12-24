@@ -311,10 +311,7 @@
                                      proxy-authorization
                                      (assoc-in [:headers "Proxy-Authorization"] proxy-authorization))))
           next-request (when (< redirects max-redirects)
-                         (try (redirect first-request (:uri request) response)
-                              (catch Exception e
-                                (close-body response)
-                                (throw e))))]
+                         (redirect first-request (:uri request) response))]
       (if next-request
         (do (close-body response)
             (recur next-request (inc redirects)))
