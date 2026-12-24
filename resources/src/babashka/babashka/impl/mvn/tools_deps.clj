@@ -54,15 +54,17 @@
   (let [gav #(str group ":" artifact ":" extension (when classifier (str ":" classifier)) ":" %)
         picked (when (str/ends-with? version "-SNAPSHOT")
                  (metadata/resolve-snapshot local-repo repos a))
-        [build tried] (if (map? (:repo picked))
-                        [(:version picked) [(:repo picked)]]
-                        [version (let [policy (if (coords/snapshot? version) :snapshots :releases)]
-                                   (filter #(get-in % [policy :enabled]) repos))])
+        [build tried] (cond
+                        (map? (:repo picked)) [(:version picked) [(:repo picked)]]
+                        (and picked (nil? (:repo picked))) [version []]
+                        :else [version (repo/enabled-repos repos (if (coords/snapshot? version) :snapshots :releases))])
+        timestamped? (and (coords/snapshot? version) (not picked))
         not-found (fn [repo]
                     (str "Could not find artifact " (gav build)
                          (when repo (str " in " (:id repo) " (" (:display-url repo) ")"))))
         additional (sort (map #(str (gav version) " from " (:id %) ": " (not-found %)) (rest tried)))
-        cached? (repo/cached? (fs/path local-repo (coords/version-dir a) (coords/file-name (assoc a :version build))) a)]
+        cached? (and (or (seq tried) (not timestamped?))
+                     (repo/cached? (fs/path local-repo (coords/version-dir a) (coords/file-name (assoc a :version build))) a))]
     (str "The following artifacts could not be resolved: " (gav version)
          (if cached? " (present, but unavailable)" " (absent)")
          ": " (not-found (first tried))

@@ -43,7 +43,8 @@ Thanks to all [sponsors](https://github.com/sponsors/borkdude) who make this wor
     - Set the system property `maven.model.dependencyInterpolation.full` to `true` to restore both
     - Ignore a repository declared in a POM if its id is already configured
     - Reject a Maven coordinate that contains `..`, `/`, `\` or `:`
-    - Download a cached dependency again if it came from a repository that is not configured
+    - Download a cached dependency again if it came from a repository that is not configured, or that has `:releases` or `:snapshots` disabled for its version
+    - Do not use a cached dependency that came from a repository if none is configured
     - The bb resolver also retries HTTP 502 and HTTP 504. The system properties are now named `aether.transport.http.retryHandler.*`
     - Support `aliases` of a `server` in `settings.xml`
     - Version ranges and `LATEST` use the less frequent `:update` policy of `:releases` and `:snapshots`. Set the system property `aether.remoteRepositoryManager.natureMergeWeakestUpdatePolicy` to `true` to use the more frequent one

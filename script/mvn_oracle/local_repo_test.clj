@@ -61,10 +61,6 @@
         (let [local (fs/file dir "requested")]
           (cache! local ["a-1.jar>local="])
           (is (some? (resolve local [empty-repo])))))
-      (testing "a file from another repository is used when no repository is listed"
-        (let [local (fs/file dir "no-repos")]
-          (cache! local ["a-1.jar>other="])
-          (is (some? (resolve local [])))))
       (testing "testDoNotFindDifferentContext: a file from another repository is not used"
         (let [local (fs/file dir "other")]
           (cache! local ["a-1.jar>other="])
@@ -80,6 +76,69 @@
         (let [local (fs/file dir "disabled")]
           (cache! local ["a-1.jar>other="])
           (is (nil? (resolve local [(file-remote "local" full-root :enabled false)]))))))))
+
+(defn- cache-version!
+  "Writes file-name to the directory of g/a at base-version in local, tracked for ids."
+  [local base-version file-name ids]
+  (let [d (fs/file local "g" "a" base-version)]
+    (fs/create-dirs d)
+    (spit (fs/file d file-name) "cached")
+    (spit (fs/file d "_remote.repositories") (str/join (map #(str file-name ">" % "=\n") ids)))
+    d))
+
+(deftest enabled-repository-test
+  (fs/with-temp-dir [dir {}]
+    (doseq [[version base-version policy other-policy] [["1" "1" :releases :snapshots]
+                                                        ["1-SNAPSHOT" "1-SNAPSHOT" :snapshots :releases]
+                                                        ["1-20240102.000000-2" "1-SNAPSHOT" :snapshots :releases]]
+            :let [file-name (str "a-" version ".jar")
+                  timestamped? (not= version base-version)
+                  full (fs/file dir (str "full-" version))
+                  _ (cache-version! full base-version file-name [])
+                  _ (spit (fs/file full "g" "a" base-version file-name) "remote")
+                  r (file-remote "r" (fs/file dir "empty"))
+                  s (file-remote "s" (fs/file dir "empty"))
+                  off #(assoc-in % [policy :enabled] false)
+                  content (fn [ids repos]
+                            (let [local (fs/file dir (str (gensym "local")))]
+                              (cache-version! local base-version file-name ids)
+                              (session/with-session
+                                (some-> (repo/resolve-file! (str local) repos (assoc artifact :version version)) slurp))))]]
+      (testing (str "version " version)
+        (testing "a file from x is unavailable without repositories"
+          (is (nil? (content ["x"] []))))
+        (testing (str "a file from r is unavailable with " policy " of r disabled")
+          (is (nil? (content ["r"] [(off r)])))
+          (is (nil? (content ["r"] [(off r) s]))))
+        (testing (str "a file from r is downloaded from s with " policy " of r disabled")
+          (is (= "remote" (content ["r"] [(off r) (file-remote "s" full)]))))
+        (testing (str "a file from r is used with " other-policy " of r disabled")
+          (is (= "cached" (content ["r"] [(assoc-in r [other-policy :enabled] false)]))))
+        (testing (str "a file from r and s is used with " policy " of r disabled")
+          (is (= "cached" (content ["r" "s"] [(off r) s]))))
+        (testing (str "an installed file is " (if timestamped? "unavailable" "used") " without an enabled repository")
+          (is (= (when-not timestamped? "cached") (content [""] [])))
+          (is (= (when-not timestamped? "cached") (content [""] [(off r)]))))))))
+
+(deftest local-metadata-snapshot-test
+  (fs/with-temp-dir [dir {}]
+    (let [r (file-remote "r" (fs/file dir "empty"))
+          resolve (fn [id]
+                    (let [local (fs/file dir (str (gensym "local")))
+                          d (cache-version! local "1-SNAPSHOT" "a-1-SNAPSHOT.jar" [id])]
+                      (spit (fs/file d "maven-metadata-local.xml")
+                            (str "<metadata><groupId>g</groupId><artifactId>a</artifactId><version>1-SNAPSHOT</version><versioning>"
+                                 "<lastUpdated>20240102000000</lastUpdated><snapshot><localCopy>true</localCopy></snapshot></versioning></metadata>"))
+                      (session/with-session
+                        (try (ext/coord-paths 'g/a {:mvn/version "1-SNAPSHOT"} :mvn
+                                              {:mvn/repos {"central" nil "clojars" nil "r" {:url (:url r)}} :mvn/local-repo (str local)})
+                             (catch Exception e (ex-message e))))))]
+      (testing "an installed snapshot named by maven-metadata-local.xml is used"
+        (is (= ["a-1-SNAPSHOT.jar"] (map fs/file-name (resolve "")))))
+      (testing "a snapshot from r named by maven-metadata-local.xml is present, but unavailable"
+        (is (= (str "The following artifacts could not be resolved: g:a:jar:1-SNAPSHOT (present, but unavailable): "
+                    "Could not find artifact g:a:jar:1-SNAPSHOT")
+               (resolve "r")))))))
 
 (deftest real-path-test
   (fs/with-temp-dir [dir {}]
@@ -121,6 +180,10 @@
         (is (some? (resolve (str "local-" (sha "a")) empty-repo))))
       (testing "local-x with a SHA-1 is not the repository local"
         (is (nil? (resolve (str "local-x-" (sha "a")) empty-repo))))
+      (testing "a-COLON-b is the repository a:b"
+        (is (some? (resolve "a-COLON-b" (assoc empty-repo :id "a:b")))))
+      (testing "a:b is not the repository a:b"
+        (is (nil? (resolve "a\\:b" (assoc empty-repo :id "a:b")))))
       (testing "local with 40 uppercase characters is not the repository local"
         (is (nil? (resolve (str "local-" (sha "A")) empty-repo))))
       (testing "the key is the id and the SHA-1 of the URL as configured"
@@ -165,6 +228,13 @@
         (cache! local ["a-1.jar>other="])
         (is (= (str "The following artifacts could not be resolved: g:a:jar:1 (present, but unavailable): Could not find artifact g:a:jar:1 in local (" empty-url ")")
                (message {"central" nil "clojars" nil "local" {:url empty-url}}))))
+      (testing "a timestamped build without repositories is absent"
+        (cache-version! local "1-SNAPSHOT" "a-1-20240102.000000-2.jar" ["r"])
+        (is (= (str "The following artifacts could not be resolved: g:a:jar:1-20240102.000000-2 (absent): "
+                    "Could not find artifact g:a:jar:1-20240102.000000-2")
+               (session/with-session
+                 (try (ext/coord-paths 'g/a {:mvn/version "1-20240102.000000-2"} :mvn {:mvn/repos {"central" nil "clojars" nil} :mvn/local-repo (str local)})
+                      (catch Exception e (ex-message e)))))))
       (testing "without repositories the message ends after the artifact"
         (fs/delete (fs/file local "g" "a" "1" "a-1.jar"))
         (is (= "The following artifacts could not be resolved: g:a:jar:1 (absent): Could not find artifact g:a:jar:1"

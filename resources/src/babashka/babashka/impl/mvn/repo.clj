@@ -154,14 +154,12 @@
       (not-empty (into #{} (keep #(when (str/starts-with? % prefix) (subs % (count prefix)))) (keys props))))))
 
 (defn- cached-available?
-  "Returns true if repos is empty, or if the cached file is not listed,
-  installed locally, or listed for one of repos.
+  "Returns true if the cached file is not listed, installed locally, or listed for one of repos.
   An entry names a repository as <id> or as <id>-<sha1 of its url>."
   [dir file-name repos]
   (let [ids (into #{} (mapcat (juxt identity #(str/replace % #"-[0-9a-f]{40}$" "")))
                   (tracked-ids dir file-name))]
-    (or (empty? repos)
-        (empty? ids)
+    (or (empty? ids)
         (contains? ids "")
         (boolean (some #(contains? ids (coords/path-segment (:id %))) repos)))))
 
@@ -191,19 +189,22 @@
            (str/ends-with? (fs/unixify (fs/real-path file))
                            (str "/" (coords/version-dir artifact) "/" (fs/file-name file))))))
 
+(defn enabled-repos
+  "Returns the repos enabled for policy, :releases or :snapshots."
+  [repos policy]
+  (filter #(get-in % [policy :enabled]) repos))
+
 (defn- resolve-remote!
-  "Returns dest: the cached file when it counts for repos, else downloaded
-  from the first repository enabled for policy that has it. nil when none
-  has it."
+  "Returns dest, or nil if the file is unavailable.
+  Uses the cached file if it is available from the repos enabled for policy.
+  Downloads it from the first of those repos that has it otherwise."
   [repos artifact dest policy]
-  (let [file-name (str (fs/file-name dest))]
+  (let [file-name (str (fs/file-name dest))
+        repos (enabled-repos repos policy)]
     (if (and (cached? dest artifact)
              (cached-available? (str (fs/parent dest)) file-name repos))
       dest
-      (some (fn [repo]
-              (when (get-in repo [policy :enabled])
-                (download! repo artifact file-name dest policy)))
-            repos))))
+      (some #(download! % artifact file-name dest policy) repos))))
 
 (defn- copy-build!
   "Copies the build file over dest when their length or last-modified time
@@ -222,12 +223,14 @@
 
 (defn- resolve-build!
   "Returns dest holding the timestamped build version, kept under its own
-  name, cached or downloaded from repos, or nil when unavailable."
+  name, cached or downloaded from repos, or nil when unavailable.
+  Returns nil if none of repos is enabled for snapshots."
   [repos artifact version dest]
   (let [dir (str (fs/parent dest))
         build-name (coords/file-name (assoc artifact :version version))
         build (str (fs/file dir build-name))]
-    (when (resolve-remote! repos artifact build :snapshots)
+    (when (and (seq (enabled-repos repos :snapshots))
+               (resolve-remote! repos artifact build :snapshots))
       (copy-build! build dest)
       (doseq [repo-key (disj (or (tracked-ids dir build-name) #{}) "")]
         (record-remote! dir (str (fs/file-name dest)) repo-key))
@@ -239,7 +242,7 @@
   [local-repo repos artifact dest]
   (let [{:keys [version repo]} (metadata/resolve-snapshot local-repo repos artifact)]
     (cond
-      (nil? repo) (when (cached? dest artifact) dest)
+      (nil? repo) (resolve-remote! [] artifact dest :snapshots)
       (= :none repo) (resolve-remote! repos artifact dest :snapshots)
       :else (resolve-build! [repo] artifact version dest))))
 
