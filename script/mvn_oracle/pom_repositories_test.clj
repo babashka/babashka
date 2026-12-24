@@ -7,6 +7,7 @@
             [babashka.impl.mvn.env :as env]
             [clojure.test :as t :refer [deftest is testing]]
             [clojure.tools.deps.extensions :as ext]
+            [clojure.tools.deps.extensions.local]
             [clojure.tools.deps.extensions.maven]
             [clojure.tools.deps.util.session :as session]
             [org.httpkit.server :as server]))
@@ -80,6 +81,27 @@
                      "<distributionManagement><relocation><version>../2</version></relocation></distributionManagement>"))
       (is (thrown-with-msg? Exception #"^Invalid relocation version '../2' in artifact descriptor for p:moved:jar:1: not a valid artifact coordinate component$"
                             (coord-deps dir 'p/moved))))))
+
+(deftest external-pom-test
+  (fs/with-temp-dir [dir {}]
+    (let [text (pom "<groupId>p</groupId><artifactId>lib</artifactId><version>1</version>"
+                    "<dependencies><dependency><groupId>p</groupId><artifactId>leaf</artifactId><version>${bb.test}</version></dependency></dependencies>")
+          jar-dir (fs/file dir "jar" "META-INF")
+          jar (fs/file dir "lib.jar")]
+      (publish! (fs/file dir "repo") "lib" text)
+      (fs/create-dirs jar-dir)
+      (spit (fs/file jar-dir "pom.xml") text)
+      (fs/zip jar [jar-dir] {:root (str (fs/file dir "jar"))})
+      (System/setProperty "bb.test" "7")
+      (try
+        (testing "a POM from a repository leaves the system property bb.test literal"
+          (is (= '[[p/leaf {:mvn/version "${bb.test}"}]] (coord-deps dir 'p/lib))))
+        (testing "a POM in a :local/root jar reads the system property bb.test"
+          (is (= [["p/leaf" "7"]]
+                 (session/with-session
+                   (mapv (fn [[lib coord]] [(str lib) (:mvn/version coord)])
+                         (ext/coord-deps 'p/lib {:local/root (str jar)} :jar {:mvn/repos {}}))))))
+        (finally (System/clearProperty "bb.test"))))))
 
 (let [{:keys [fail error]} (t/run-tests 'pom-repositories-test)]
   (System/exit (if (zero? (+ fail error)) 0 1)))
