@@ -60,6 +60,7 @@
                                                        (= "/gzip.pom" uri) (assoc "Content-Encoding" "gzip"))}
                                   (= "/gzipped.pom" uri) {:status 200 :body (gzip "pom")
                                                           :headers {"Content-Encoding" "gzip"}}
+                                  (= "/broken.pom" uri) {:status 200 :body "pom" :headers {"Content-Encoding" "gzip"}}
                                   :else {:status 200 :body "pom"})))
                             {:port 0 :legacy-return-value? false})]
                   (swap! ports assoc id (server/server-port stop))
@@ -118,6 +119,9 @@
         (is (= "pom" (first (fetch "/gzip.pom" {})))))
       (testing "HTTP 200 with Content-Encoding gzip returns the unpacked file"
         (is (= "pom" (first (fetch "/gzipped.pom" {})))))
+      (testing "HTTP 200 with Content-Encoding gzip and a plain body fails with the URL in the error"
+        (is (thrown-with-msg? Exception #"Could not transfer .*/broken.pom from r .*: Not in GZIP format"
+                              (fetch "/broken.pom" {}))))
       (testing "a request follows 4 redirects"
         (is (= ["/4.pom" "/3.pom" "/2.pom" "/same.pom" "/a.pom"]
                (map second (second (fetch "/4.pom" {}))))))

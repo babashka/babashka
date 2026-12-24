@@ -355,7 +355,9 @@
   host has no message of its own, so the host stands in."
   [url {:keys [repo-id repo-url label] :as opts}]
   (try
-    (send-with-retries (assoc opts :uri url) repo-id)
+    (let [response (send-with-retries (assoc opts :uri url) repo-id)]
+      (cond-> (dissoc response :request)
+        (= 200 (:status response)) ((:response interceptors/decompress-body))))
     (catch Exception e
       (let [base (if (and label (str/ends-with? url label))
                    (subs url 0 (- (count url) (count label)))
@@ -401,7 +403,7 @@
   (let [{:keys [status] :as response} (request! url (merge (request-opts opts) (select-keys opts [:repo-id :repo-url :label])))]
     (try
       (cond
-        (= 200 status) (on-ok ((:response interceptors/decompress-body) (dissoc response :request)))
+        (= 200 status) (on-ok response)
         (#{404 410} status) nil
         :else (throw (status-error url response)))
       (finally (close-body response)))))
