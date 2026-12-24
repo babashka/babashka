@@ -199,6 +199,43 @@ So interpreting tools.deps and the procurer costs nothing a user can see, and
 the resolve is faster than the JVM's on every path measured. Compiling
 either into the image for speed is not worth doing.
 
+## Maven Resolver in the image, measured again
+
+Measured 2026-12-24 with GraalVM 25.6.5.1 on darwin aarch64, during the bump
+to tools.deps 0.33.1664. That version uses MIMA 3.0.4, Maven 3.10.3 and Maven
+Resolver 2.0.27. tools.deps stays interpreted in every variant.
+
+- port: `babashka.impl.mvn`, what bb ships.
+- unpruned: MIMA's standalone runtime as published, with Apache HttpClient.
+- pruned: the same libraries with a smaller component lookup and a transport
+  over `java.net.http`. Repository filters, trusted checksums and checksums
+  from response headers are left out.
+
+| | port | pruned | unpruned |
+| --- | --- | --- | --- |
+| binary, bytes | 72,794,912 | 75,855,888 | 78,387,120 |
+| growth | | 3.06 MB | 5.59 MB |
+| code area | 28.81 MiB | 30.13 MiB | 31.21 MiB |
+| own Maven code | about 3,400 lines of Clojure | about 630 lines of Java | 72 lines of Java |
+| corpus entries equal to the JVM, cold | 31 of 31 | 31 of 31 | 31 of 31 |
+| large corpus entries equal to the JVM, cold | 239 of 239 | 239 of 239 | 239 of 239 |
+| 9 cached libraries, whole process | 62 ms | 45 ms | 81 ms |
+| 9 libraries, empty cache | 0.8 s | 1.3 s | 1.1 s |
+
+The times are medians on a busy machine, 10 runs cached and 3 runs cold.
+
+Both variants still contain the port as source, because `clojure.tools.build`'s
+install task and `babashka.deps.maven` use it. Removing it saves at most
+0.14 MB.
+
+Not tested on the variants: credentials, proxies, mirrors, encrypted
+passwords, snapshots, git deps, tools.build, bb's own test suite, Linux and
+Windows.
+
+Decision: keep the port. The unpruned variant costs too much binary size. The
+pruned variant also grows the binary and still needs its own HTTP transport,
+including credentials and redirects.
+
 ## Decisions taken along the way
 
 - tools.deps and the procurer stay interpreted. The section above shows
