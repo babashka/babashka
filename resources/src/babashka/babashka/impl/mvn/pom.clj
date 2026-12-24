@@ -519,7 +519,7 @@
   repository are cached, a parent on disk is read again. A parent version
   range matches a parent on disk first, otherwise resolve-version picks the
   version. Each model's :parent holds the version used."
-  [raw {:keys [read-pom resolve-version basedir cache external] :as ctx}]
+  [raw {:keys [read-pom resolve-version basedir cache] :as ctx}]
   (loop [model (inject-profiles raw ctx)
          dir basedir
          file (when basedir (str (fs/file basedir "pom.xml")))
@@ -543,11 +543,10 @@
                         (read parent)
                         (when (and resolve-version (coords/version-range? (:version parent)))
                           (read (assoc parent :version (resolve-version parent (:repositories model))))))
-              parse-parent #(parse (:text found) :strict (and (some? (:basedir found)) (not external)))
-              parent-raw (cond (:raw found) (:raw found)
-                               (:file found) (with-source (str "parent POM " (:file found)) parse-parent)
-                               (:text found) (parse-parent))
-              parent-dir (:basedir found)]
+              {parent-dir :basedir :keys [text]} found
+              parent-raw (cond parent-dir (with-source (str "parent POM " (:file found)) #(parse text :strict true))
+                               text (parse text)
+                               :else (:raw found))]
           (when-not parent-raw
             (throw (ex-info (str "Could not find parent POM " (:group parent) ":" (:artifact parent) ":" (:version parent))
                             {:type ::unresolvable :parent parent})))
