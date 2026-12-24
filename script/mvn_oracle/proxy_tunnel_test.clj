@@ -11,7 +11,7 @@
            [java.security KeyStore]
            [javax.net.ssl KeyManagerFactory SSLContext SSLSocket]))
 
-;; keytool -genkeypair -alias repo -keyalg EC -groupname secp256r1 -validity 36500 -dname CN=repo.invalid -ext SAN=dns:repo.invalid,dns:cdn.invalid -storetype PKCS12 -storepass changeit
+;; keytool -genkeypair -alias repo -keyalg EC -groupname secp256r1 -validity 36500 -dname CN=repo.invalid -ext SAN=dns:repo.invalid,dns:cdn.invalid,dns:repo.1a,dns:cdn.1a -storetype PKCS12 -storepass changeit
 (def key-store "script/mvn_oracle/proxy-tunnel-test.p12")
 
 (System/setProperty "javax.net.ssl.trustStore" key-store)
@@ -144,6 +144,8 @@
                 (case url
                   "https://repo.invalid/same.pom" {:status 302 :headers {"Location" "/a.pom"}}
                   "https://repo.invalid/upper.pom" {:status 302 :headers {"Location" "HTTPS://repo.invalid/a.pom"}}
+                  "https://repo.invalid/port.pom" {:status 302 :headers {"Location" "https://repo.invalid:443/a.pom"}}
+                  "https://repo.1a/r.pom" {:status 302 :headers {"Location" "https://cdn.1a/a.pom"}}
                   "https://repo.invalid/other.pom" {:status 302 :headers {"Location" "https://cdn.invalid/a.pom"}}
                   "https://repo.invalid/http.pom" {:status 302 :headers {"Location" "http://repo.invalid/a.pom"}}
                   "https://repo.invalid/loop.pom" {:status 302 :headers {"Location" "/loop.pom"}}
@@ -160,6 +162,15 @@
         (testing "a redirect from https:// to HTTPS:// on the same host keeps the repository credentials"
           (is (= "pom" (fetch "upper.pom")))
           (is (= [["https://repo.invalid/upper.pom" "Basic dTpw"] ["https://repo.invalid/a.pom" "Basic dTpw"]] (seen))))
+        (testing "a redirect to port 443 on the same host keeps the repository credentials"
+          (is (= "pom" (fetch "port.pom")))
+          (is (= [["https://repo.invalid/port.pom" "Basic dTpw"] ["https://repo.invalid/a.pom" "Basic dTpw"]] (seen))))
+        (testing "a redirect from repo.1a to cdn.1a drops the repository credentials and the configured headers"
+          (reset! requests [])
+          (is (= "pom" (http/fetch-checksum-text "https://repo.1a/r.pom"
+                                                 (assoc (tunnel-opts port) :auth ["u" "p"] :headers {"Job-Token" "secret"}))))
+          (is (= [["https://repo.1a/r.pom" "Basic dTpw" "secret"] ["https://cdn.1a/a.pom" nil nil]]
+                 (keep (fn [{:keys [url authorization token]}] (when url [url authorization token])) @requests))))
         (testing "a redirect to another host drops the repository credentials"
           (is (= "pom" (fetch "other.pom")))
           (is (= [["https://repo.invalid/other.pom" "Basic dTpw"] ["https://cdn.invalid/a.pom" nil]] (seen))))

@@ -281,17 +281,24 @@
      (some-> (.getHost uri) str/lower-case)
      (if (neg? port) (case (scheme uri) "https" 443 "http" 80 port) port)]))
 
+(defn- same-origin?
+  "Returns true if a and b have the same scheme, host and port.
+  Returns false if the host of a or b is nil."
+  [^URI a ^URI b]
+  (boolean (and (.getHost a) (.getHost b) (= (origin a) (origin b)))))
+
 (defn- redirect
   "Returns the request that follows response, or nil if response is not a redirect or redirects from https to http.
   request is the first request and uri is the URL that sent response.
-  A request to another origin than the first one has no credentials and no :scoped-headers."
+  Drops :basic-auth from a request to another origin than the first one.
+  Drops the configured headers as well if :scoped-headers is true."
   [{:keys [scoped-headers] :as request} uri {:keys [status headers]}]
   (when-let [location (and (#{301 302 303 307 308} status) (get headers "location"))]
     (let [from (URI. uri)
           to (.resolve from (str location))]
       (when (or (= (scheme from) (scheme to)) (= "https" (scheme to)))
         (cond-> (assoc request :uri (str to))
-          (not= (origin (URI. (:uri request))) (origin to))
+          (not (same-origin? (URI. (:uri request)) to))
           (-> (dissoc :basic-auth)
               (update :headers (if scoped-headers
                                  (constantly {"User-Agent" (user-agent)})
