@@ -116,8 +116,7 @@
   {:read-pom (partial read-pom config)
    :resolve-version (partial parent-version config)
    :cache (model-cache)
-   :basedir nil
-   :external true})
+   :basedir nil})
 
 (defn- invalid? [e]
   (some #(#{:babashka.impl.mvn.pom/unreadable :babashka.impl.mvn.pom/invalid} (:type (ex-data %)))
@@ -146,7 +145,7 @@
   dependencies when the POM is missing, or when it or a parent or BOM does
   not parse or is invalid."
   [lib coord config]
-  (let [ctx (pom-ctx config)
+  (let [ctx (assoc (pom-ctx config) :external true)
         [group artifact] (coords/lib->names lib)]
     (loop [gav {:group group :artifact artifact :version (:mvn/version coord)}
            hops 0]
@@ -198,7 +197,7 @@
   repositories in config."
   [text config]
   (pom/with-source (delay (pom-source text nil))
-    #(pom/effective-model (pom/parse text :strict true) (dissoc (pom-ctx config) :external))))
+    #(pom/effective-model (pom/parse text :strict true) (pom-ctx config))))
 
 (declare read-local-pom)
 
@@ -222,11 +221,10 @@
           (nil? model-version) (invalid-model! file "'modelVersion' is missing.")
           (not= "4.0.0" model-version)
           (invalid-model! file (str "'modelVersion' of '" model-version "' is not supported, use 4.0.0.")))
-        (let [model (pom/effective-model raw {:read-pom (read-local-pom config)
-                                              :resolve-version (partial parent-version config)
-                                              :cache (model-cache)
-                                              :basedir (str (fs/parent file))
-                                              :pom-file (str file)})]
+        (let [model (pom/effective-model raw (assoc (pom-ctx config)
+                                                    :read-pom (read-local-pom config)
+                                                    :basedir (str (fs/parent file))
+                                                    :pom-file (str file)))]
           (doseq [[k tag] [[:group "groupId"] [:artifact "artifactId"] [:version "version"]]
                   :when (str/blank? (get model k))]
             (invalid-model! file (str "'" tag "' is missing.")))
@@ -458,10 +456,7 @@
         text (slurp file)]
     (pom/with-source (delay (pom-source text file))
       #(pom/effective-model (pom/parse text :strict true)
-                            {:read-pom (read-local-pom config)
-                             :resolve-version (partial parent-version config)
-                             :cache (model-cache)
-                             :basedir root}))))
+                            (assoc (pom-ctx config) :read-pom (read-local-pom config) :basedir root)))))
 
 (defmethod ext/coord-deps :pom
   [_lib coord _manifest config]
