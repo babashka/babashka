@@ -26,6 +26,12 @@
           (is (= (str dest) (http/download! (str (.toURI (fs/file repo)) "a/b.pom") dest {:checksum :ignore})))
           (is (str/includes? (slurp dest) "project")))))))
 
+(defn- gzip [s]
+  (let [out (java.io.ByteArrayOutputStream.)]
+    (with-open [zip (java.util.zip.GZIPOutputStream. out)]
+      (.write zip (.getBytes ^String s "UTF-8")))
+    (java.io.ByteArrayInputStream. (.toByteArray out))))
+
 (defn- with-redirecting-repo
   "Calls f with a function of a file and options.
   The function returns the contents of the file and the requests as [server file token authorization]."
@@ -45,11 +51,17 @@
                                                    [:repo "/4.pom"] "/3.pom"
                                                    [:repo "/3.pom"] "/2.pom"
                                                    [:repo "/2.pom"] "/same.pom"
-                                                   [:repo "/5.pom"] "/4.pom"}
+                                                   [:repo "/5.pom"] "/4.pom"
+                                                   [:repo "/two.pom"] ["/a.pom" "/same.pom"]
+                                                   [:repo "/gzip.pom"] "/a.pom"}
                                                   [id uri])]
-                                (if location
-                                  {:status 302 :headers {"Location" location}}
-                                  {:status 200 :body "pom"})))
+                                (cond
+                                  location {:status 302 :body "moved"
+                                            :headers (cond-> {"Location" location}
+                                                       (= "/gzip.pom" uri) (assoc "Content-Encoding" "gzip"))}
+                                  (= "/gzipped.pom" uri) {:status 200 :body (gzip "pom")
+                                                          :headers {"Content-Encoding" "gzip"}}
+                                  :else {:status 200 :body "pom"})))
                             {:port 0 :legacy-return-value? false})]
                   (swap! ports assoc id (server/server-port stop))
                   stop))
@@ -101,6 +113,12 @@
       (testing "a redirect to another host drops the credentials"
         (is (= ["pom" [[:repo "/host.pom" nil "Basic dTpw"] [:other "/a.pom" nil nil]]]
                (fetch "/host.pom" {:auth ["u" "p"]}))))
+      (testing "a redirect with 2 Location headers uses the first one"
+        (is (= ["/two.pom" "/a.pom"] (map second (second (fetch "/two.pom" {}))))))
+      (testing "a redirect with Content-Encoding gzip and a plain body succeeds"
+        (is (= "pom" (first (fetch "/gzip.pom" {})))))
+      (testing "HTTP 200 with Content-Encoding gzip returns the unpacked file"
+        (is (= "pom" (first (fetch "/gzipped.pom" {})))))
       (testing "a request follows 4 redirects"
         (is (= ["/4.pom" "/3.pom" "/2.pom" "/same.pom" "/a.pom"]
                (map second (second (fetch "/4.pom" {}))))))

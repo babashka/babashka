@@ -3,6 +3,7 @@
   {:no-doc true}
   (:require [babashka.fs :as fs]
             [babashka.http-client :as http]
+            [babashka.http-client.interceptors :as interceptors]
             [clojure.java.io :as io]
             [clojure.string :as str])
   (:import [java.net InetSocketAddress Proxy Socket URI URL]
@@ -146,6 +147,14 @@
   [repo-id]
   (Boolean/parseBoolean (or (first (config-values "aether.transport.http.originScopedHeaders" repo-id)) "true")))
 
+(def ^:private decompress-ok-body
+  "The default interceptors, with a decompress-body that skips every status but 200."
+  (mapv (fn [interceptor]
+          (cond-> interceptor
+            (= interceptors/decompress-body interceptor)
+            (update :response (fn [f] #(cond-> % (= 200 (:status %)) f)))))
+        interceptors/default-interceptors))
+
 (defn- request-opts
   "Returns request options for a repository's :repo-id, :auth, :proxy and :headers."
   [{:keys [repo-id auth headers] {:keys [username password] :as proxy} :proxy}]
@@ -153,6 +162,7 @@
            :throw false
            :timeout 120000
            :client (client-for proxy)
+           :interceptors decompress-ok-body
            :scoped-headers (origin-scoped-headers? repo-id)
            :headers (merge (when-not (some #(.equalsIgnoreCase "User-Agent" ^String %) (keys headers))
                              {"User-Agent" (user-agent)})
@@ -280,13 +290,14 @@
 
 (defn- redirect
   "Returns the request that follows response, or nil if response is not a redirect or redirects from https to http.
+  Uses the first Location header.
   request is the first request and uri is the URL that sent response.
   Drops :basic-auth from a request to another origin than the first one.
   Drops the configured headers as well if :scoped-headers is true."
   [{:keys [scoped-headers] :as request} uri {:keys [status headers]}]
-  (when-let [location (and (#{301 302 303 307 308} status) (get headers "location"))]
+  (when-let [location (and (#{301 302 303 307 308} status) (first (flatten [(get headers "location")])))]
     (let [from (URI. uri)
-          to (.resolve from (str location))]
+          to (.resolve from ^String location)]
       (when (or (= (scheme from) (scheme to)) (= "https" (scheme to)))
         (cond-> (assoc request :uri (str to))
           (not (same-origin? (URI. (:uri request)) to))
