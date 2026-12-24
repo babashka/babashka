@@ -45,7 +45,7 @@ Thanks to all [sponsors](https://github.com/sponsors/borkdude) who make this wor
     - Reject a Maven coordinate that is `..` or contains `/`, `\` or `:`, and a group with an empty segment such as `a..b`
     - The error for a missing dependency names every repository that was tried
     - Download a cached dependency again if it came from a repository that is not configured, or that has `:releases` or `:snapshots` disabled for its version
-    - Do not use a cached dependency that came from a repository if none is configured
+    - Do not use a cached dependency that came from a repository if none is configured, such as with `:root nil` in `create-basis`
     - The bb resolver also retries HTTP 502 and HTTP 504. The system properties are now named `aether.transport.http.retryHandler.*`
     - Support `aliases` of a `server` in `settings.xml`
     - Version ranges and `LATEST` use the less frequent `:update` policy of `:releases` and `:snapshots`. Set the system property `aether.remoteRepositoryManager.natureMergeWeakestUpdatePolicy` to `true` to use the more frequent one
