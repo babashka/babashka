@@ -602,6 +602,15 @@
               dep))
           deps)))
 
+(defn- check-versions
+  "Throws an ex-info with :type ::invalid if one of deps has no version."
+  [deps]
+  (when-let [{:keys [group artifact type classifier]} (first (filter (comp str/blank? :version) deps))]
+    (throw (ex-info (str "'dependencies.dependency.version' for "
+                         (str/join ":" (remove nil? [group artifact (or type "jar") classifier]))
+                         " is missing.")
+                    {:type ::invalid}))))
+
 (defn- check-names
   "Throws an ex-info with :type ::invalid if the version of the model or the
   id of one of its repositories is not allowed."
@@ -629,8 +638,8 @@
   a repository, and :coords, the gav map the POM was requested with. The
   cache keys on :coords, or on :basedir and :pom-file for a local POM.
   Without either the model is not cached.
-  Throws an ex-info with :type ::invalid if :external is not true and the
-  version or a repository id is not allowed."
+  Throws an ex-info with :type ::invalid if a dependency has no version, or
+  if :external is not true and the version or a repository id is not allowed."
   [raw {:keys [cache basedir coords pom-file external] :as ctx}]
   (let [k (cond coords [:effective (gav-key coords)]
                 basedir [:effective-local basedir pom-file])]
@@ -645,6 +654,7 @@
                         (assoc :dependency-management managed)
                         (update :dependencies apply-management managed))]
           (when-not external (check-names model))
+          (check-versions (:dependencies model))
           (when k (swap! cache assoc k model))
           model))))
 

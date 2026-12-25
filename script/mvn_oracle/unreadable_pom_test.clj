@@ -111,6 +111,14 @@
                        "WARNING: The POM for bad:noparentversion:1.0.0 is invalid, transitive dependencies will not be available: 'parent.version' is missing."))
     (is (on-classpath? "noparentversion"))))
 
+(deftest missing-version-test
+  (testing "a library with a test dependency without a version resolves without its dependencies"
+    (publish! "noversion" (pom "noversion" (str/replace missing-dependency "</dependencies>"
+                                                        "<dependency><groupId>a</groupId><artifactId>b</artifactId><scope>test</scope></dependency></dependencies>")))
+    (is (str/includes? (resolve! "noversion")
+                       "WARNING: The POM for bad:noversion:1.0.0 is invalid, transitive dependencies will not be available: 'dependencies.dependency.version' for a:b:jar is missing."))
+    (is (on-classpath? "noversion"))))
+
 (deftest missing-pom-test
   (testing "a jar without a POM resolves"
     (publish! "nopom" nil)
