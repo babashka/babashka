@@ -31,25 +31,28 @@
    :optional (x/child-text el "optional")
    :exclusions (mapv exclusion (some-> (x/child el "exclusions") (x/children "exclusion")))})
 
-(defn- dependency-key* [{:keys [group artifact type classifier]}]
+(defn- dependency-key [{:keys [group artifact type classifier]}]
   [group artifact (or type "jar") classifier])
 
 (defn- merge-duplicates
-  "One dependency per key, as Maven's model normalizer leaves it: the last
-  declaration wins, in the place of the first. Flattened POMs declare the
-  same artifact more than once."
-  [deps]
+  "Returns one item of coll per key, in the place of the first item with that
+  key. Keeps the last item if last-wins? is true, or the first."
+  [key-fn last-wins? coll]
   (let [[order by-key]
-        (reduce (fn [[order by-key] d]
-                  (let [k (dependency-key* d)]
-                    [(if (contains? by-key k) order (conj order k))
-                     (assoc by-key k d)]))
+        (reduce (fn [[order by-key] item]
+                  (let [k (key-fn item)]
+                    (cond (not (contains? by-key k)) [(conj order k) (assoc by-key k item)]
+                          last-wins? [order (assoc by-key k item)]
+                          :else [order by-key])))
                 [[] {}]
-                deps)]
+                coll)]
     (mapv by-key order)))
 
+(defn- parse-managed [el]
+  (mapv dependency (x/children el "dependency")))
+
 (defn- parse-dependencies [el]
-  (merge-duplicates (mapv dependency (x/children el "dependency"))))
+  (merge-duplicates dependency-key true (parse-managed el)))
 
 (defn- properties [el]
   (into {} (for [p (x/elements el)]
@@ -88,7 +91,7 @@
    :activation (activation (x/child el "activation"))
    :properties (or (some-> (x/child el "properties") properties) {})
    :dependencies (or (some-> (x/child el "dependencies") parse-dependencies) [])
-   :dependency-management (or (some-> (x/child el "dependencyManagement") (x/child "dependencies") parse-dependencies) [])
+   :dependency-management (or (some-> (x/child el "dependencyManagement") (x/child "dependencies") parse-managed) [])
    :repositories (or (some-> (x/child el "repositories") repositories) [])})
 
 (defn- build [el]
@@ -175,7 +178,7 @@
                       (assoc (gav parent) :relative-path (x/child-text parent "relativePath")))
             :properties (or (some-> (x/child root "properties") properties) {})
             :dependencies (or (some-> (x/child root "dependencies") parse-dependencies) [])
-            :dependency-management (or (some-> (x/child root "dependencyManagement") (x/child "dependencies") parse-dependencies) [])
+            :dependency-management (or (some-> (x/child root "dependencyManagement") (x/child "dependencies") parse-managed) [])
             :repositories (or (some-> (x/child root "repositories") repositories) [])
             :profiles (mapv profile (some-> (x/child root "profiles") (x/children "profile")))
             :licenses (mapv (fn [l] {:name (x/child-text l "name") :url (x/child-text l "url")})
@@ -363,16 +366,14 @@
 ;; entries with new keys are appended. A dominant source replaces target
 ;; entries with the same key.
 
-(defn- dependency-key [{:keys [group artifact type classifier]}]
-  [group artifact (or type "jar") classifier])
-
-(defn- merge-by-key [target source key-fn dominant?]
-  (let [keys-in-target (set (map key-fn target))
-        target (if dominant?
-                 (let [replacements (into {} (map (juxt key-fn identity)) source)]
-                   (mapv #(get replacements (key-fn %) %) target))
-                 target)]
-    (into target (remove #(keys-in-target (key-fn %))) source)))
+(defn- merge-by-key
+  "Adds the items of source to target. An item of source replaces the one with
+  the same key in target if dominant? is true.
+  Of duplicates in target the last one wins, or all are kept if source is empty."
+  [target source key-fn dominant?]
+  (if (empty? source)
+    target
+    (merge-duplicates key-fn dominant? (concat (merge-duplicates key-fn true target) source))))
 
 (defn- inject-profile [model {:keys [properties dependencies dependency-management repositories]}]
   (-> model
@@ -568,38 +569,36 @@
 
 (defn- import-managed
   "dependencyManagement with import-scoped BOMs replaced by their managed
-  dependencies. Entries already present win, earlier imports win over later."
-  [managed {:keys [import-chain] :as ctx} repositories]
-  (reduce (fn [acc dep]
-            (if (import? dep)
-              (let [{:keys [read-pom]} ctx
-                    id (model-id dep)
-                    _ (when (some #{id} import-chain)
-                        (throw (ex-info (str "The dependencies of type=pom and with scope=import form a cycle: "
-                                             (str/join " -> " (conj import-chain id)))
-                                        {:type ::invalid :bom dep})))
-                    bom (some-> (read-pom dep repositories) parse)]
-                (when-not bom
-                  (throw (ex-info (str "Could not find BOM " (:group dep) ":" (:artifact dep) ":" (:version dep))
-                                  {:type ::unresolvable :bom dep})))
-                (merge-by-key acc
-                              (:dependency-management (effective-model bom (assoc ctx :basedir nil :external true :coords dep)))
-                              dependency-key false))
-              (conj acc dep)))
-          []
-          managed))
+  dependencies. The POM's own entries win over imports, earlier imports win
+  over later."
+  [managed {:keys [read-pom import-chain] :as ctx} repositories]
+  (let [bom-managed (fn [dep]
+                      (let [id (model-id dep)]
+                        (when (some #{id} import-chain)
+                          (throw (ex-info (str "The dependencies of type=pom and with scope=import form a cycle: "
+                                               (str/join " -> " (conj import-chain id)))
+                                          {:type ::invalid :bom dep})))
+                        (if-let [bom (some-> (read-pom dep repositories) parse)]
+                          (:dependency-management (effective-model bom (assoc ctx :basedir nil :external true :coords dep)))
+                          (throw (ex-info (str "Could not find BOM " (:group dep) ":" (:artifact dep) ":" (:version dep))
+                                          {:type ::unresolvable :bom dep})))))]
+    (merge-by-key (into [] (remove import?) managed)
+                  (into [] (comp (filter import?) (mapcat bom-managed)) managed)
+                  dependency-key false)))
 
 (defn- apply-management
-  "Returns deps with a missing version, scope or exclusions taken from managed."
+  "Returns deps with a missing version, scope or exclusions taken from the
+  first entry in managed that has one."
   [deps managed]
-  (let [by-key (into {} (map (juxt dependency-key identity)) managed)]
+  (let [by-key (group-by dependency-key managed)]
     (mapv (fn [dep]
-            (if-let [m (get by-key (dependency-key dep))]
-              (-> dep
-                  (update :version #(or % (:version m)))
-                  (update :scope #(or % (:scope m)))
-                  (update :exclusions #(if (seq %) % (:exclusions m))))
-              dep))
+            (reduce (fn [dep m]
+                      (-> dep
+                          (update :version #(or % (:version m)))
+                          (update :scope #(or % (:scope m)))
+                          (update :exclusions #(if (seq %) % (:exclusions m)))))
+                    dep
+                    (get by-key (dependency-key dep))))
           deps)))
 
 (defn- check-versions

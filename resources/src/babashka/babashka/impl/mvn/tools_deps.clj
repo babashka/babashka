@@ -229,7 +229,7 @@
                   :when (str/blank? (get model k))]
             (invalid-model! file (str "'" tag "' is missing.")))
           (doseq [dep (pom/dependencies model)
-                  [k tag] [[:group "groupId"] [:artifact "artifactId"] [:version "version"]]
+                  [k tag] [[:group "groupId"] [:artifact "artifactId"]]
                   :when (str/blank? (get dep k))]
             (invalid-model! file (str "'dependencies.dependency." tag "' for " (:group dep) ":" (:artifact dep) " is missing.")))
           (when-let [dep (first (filter #(and (= "system" (:scope %)) (str/blank? (:system-path %)))

@@ -179,6 +179,36 @@
     (testing "a managed dependency without a version is accepted"
       (is (nil? (error (pom coordinates (management (dependency)))))))))
 
+(deftest duplicate-management-test
+  (let [dependency (fn [version] (str "<dependency><groupId>medley</groupId><artifactId>medley</artifactId>"
+                                      (when version (str "<version>" version "</version>")) "<scope>test</scope></dependency>"))
+        management (fn [& ds] (str "<dependencyManagement><dependencies>" (str/join ds) "</dependencies></dependencyManagement>"))
+        bom-import "<dependency><groupId>org.example</groupId><artifactId>bom</artifactId><version>1</version><type>pom</type><scope>import</scope></dependency>"
+        parent "<parent><groupId>org.example</groupId><artifactId>bom</artifactId><version>1</version></parent>"
+        coordinates "<groupId>org.example</groupId><artifactId>a</artifactId><version>1</version>"
+        unversioned (str "<dependencies>" (dependency nil) "</dependencies>")
+        ;; bom is the text of the BOM or parent
+        version (fn [bom & body]
+                  (try (:version (dep (pom/effective-model (pom/parse (apply pom body)) {:read-pom (constantly (pom coordinates bom)) :cache (atom {})})
+                                      "medley" "medley"))
+                       (catch clojure.lang.ExceptionInfo e (:type (ex-data e)))))]
+    (doseq [[versions own imported own-with-import] [[["1" nil] "1" "1" ::pom/invalid]
+                                                     [[nil "2"] "2" ::pom/invalid "2"]
+                                                     [["1" "2"] "1" "1" "2"]]
+            :let [managed (map dependency versions)
+                  duplicates (apply management managed)
+                  bom (management (dependency "5"))]]
+      (testing (str "a dependency managed with the versions " (pr-str versions) " has version")
+        (testing (str own " if the POM manages it")
+          (is (= own (version nil coordinates duplicates unversioned))))
+        (testing (str imported " if a BOM manages it")
+          (is (= imported (version duplicates coordinates (management bom-import) unversioned))))
+        (testing (str imported " if the parent manages it")
+          (is (= imported (version duplicates parent "<artifactId>a</artifactId>" unversioned))))
+        (testing (str own-with-import " if the POM manages it and imports a BOM")
+          (is (= own-with-import (version bom coordinates (apply management (concat managed [bom-import])) unversioned)))
+          (is (= own-with-import (version bom coordinates (apply management (cons bom-import managed)) unversioned))))))))
+
 (deftest inherited-coordinates-cache-test
   (let [bom-parent (fn [v] (pom "<groupId>org.example</groupId><artifactId>bom-parent</artifactId><version>" v "</version><packaging>pom</packaging>"))
         bom (fn [v managed]
