@@ -475,14 +475,15 @@
       (update :exclusions #(mapv (fn [e] (-> e (update :group f) (update :artifact f))) %))))
 
 (defn- interpolate-properties
-  "Interpolates the properties one at a time. A property reads the interpolated values of the ones before it."
+  "Interpolates the properties one at a time, in the order of java.util.Properties.
+  A property reads the interpolated values of the ones before it."
   [model {:keys [basedir external]}]
-  (reduce-kv (fn [model k v]
-               (cond-> model
-                 (some-> v (str/includes? "${"))
-                 (assoc-in [:properties k] ((interpolator model basedir external) v))))
-             model
-             (:properties model)))
+  (reduce (fn [model [k v]]
+            (cond-> model
+              (str/includes? v "${")
+              (assoc-in [:properties k] ((interpolator model basedir external) v))))
+          model
+          (doto (java.util.Properties.) (.putAll (:properties model)))))
 
 (defn- interpolate-model [model {:keys [basedir external] :as ctx}]
   (let [model (interpolate-properties model ctx)

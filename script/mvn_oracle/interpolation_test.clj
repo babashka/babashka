@@ -55,7 +55,7 @@
                                              ["<project.p>${p}</project.p><p>7</p>" "${project.p}" "7"]
                                              ["<p>${pom.p}</p><pom.p>7</pom.p>" "1.${p}" "1.7"]
                                              ["<version>${project.version}</version>" "${version}" "3.8.1"]
-                                             ["<version>${project.version}</version><q>${version}</q>" "${q}" "3.8.1"]]]
+                                             ["<foo.version>${version}</foo.version><version>${project.version}</version>" "${foo.version}" "3.8.1"]]]
       (testing (str properties " " expression)
         (is (= version (dep-version (model (str "<properties>" properties "</properties>" (dep expression)))))))))
   (testing "a property whose value is an unknown project. expression of the same name fails"
