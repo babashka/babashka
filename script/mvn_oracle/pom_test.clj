@@ -207,7 +207,17 @@
           (is (= imported (version duplicates parent "<artifactId>a</artifactId>" unversioned))))
         (testing (str own-with-import " if the POM manages it and imports a BOM")
           (is (= own-with-import (version bom coordinates (apply management (concat managed [bom-import])) unversioned)))
-          (is (= own-with-import (version bom coordinates (apply management (cons bom-import managed)) unversioned))))))))
+          (is (= own-with-import (version bom coordinates (apply management (cons bom-import managed)) unversioned)))
+          (is (= own-with-import (version nil coordinates (apply management (cons bom-import managed)) unversioned))))
+        (testing (str own-with-import " if the parent manages it and has a parent with dependencyManagement")
+          (let [poms {"parent" (pom "<parent><groupId>org.example</groupId><artifactId>grandparent</artifactId><version>1</version></parent><artifactId>parent</artifactId>"
+                                    duplicates)
+                      "grandparent" (pom "<groupId>org.example</groupId><artifactId>grandparent</artifactId><version>1</version>"
+                                         "<dependencyManagement><dependencies><dependency><groupId>g</groupId><artifactId>other</artifactId><version>1</version></dependency></dependencies></dependencyManagement>")}
+                child (pom "<parent><groupId>org.example</groupId><artifactId>parent</artifactId><version>1</version></parent><artifactId>a</artifactId>" unversioned)]
+            (is (= own-with-import
+                   (try (:version (dep (pom/effective-model (pom/parse child) {:read-pom (fn [gav _] (poms (:artifact gav))) :cache (atom {})}) "medley" "medley"))
+                        (catch clojure.lang.ExceptionInfo e (:type (ex-data e))))))))))))
 
 (deftest inherited-coordinates-cache-test
   (let [bom-parent (fn [v] (pom "<groupId>org.example</groupId><artifactId>bom-parent</artifactId><version>" v "</version><packaging>pom</packaging>"))

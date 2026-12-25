@@ -582,9 +582,11 @@
                           (:dependency-management (effective-model bom (assoc ctx :basedir nil :external true :coords dep)))
                           (throw (ex-info (str "Could not find BOM " (:group dep) ":" (:artifact dep) ":" (:version dep))
                                           {:type ::unresolvable :bom dep})))))]
-    (merge-by-key (into [] (remove import?) managed)
-                  (into [] (comp (filter import?) (mapcat bom-managed)) managed)
-                  dependency-key false)))
+    (if (some import? managed)
+      (merge-duplicates dependency-key false
+                        (concat (merge-duplicates dependency-key true (remove import? managed))
+                                (into [] (comp (filter import?) (mapcat bom-managed)) managed)))
+      managed)))
 
 (defn- apply-management
   "Returns deps with a missing version, scope or exclusions taken from the
@@ -644,7 +646,7 @@
                 basedir [:effective-local basedir pom-file])]
     (or (when k (get @cache k))
         (let [models (lineage raw ctx)
-              assembled (reduce inherit (first models) (rest models))
+              assembled (reduce #(inherit %2 %1) (rseq models))
               model (interpolate-model assembled ctx)
               managed (import-managed (:dependency-management model)
                                       (update ctx :import-chain (fnil conj []) (model-id model))
