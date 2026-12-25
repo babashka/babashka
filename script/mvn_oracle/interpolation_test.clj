@@ -50,6 +50,18 @@
     (is (thrown-with-msg? clojure.lang.ExceptionInfo
                           #"cycle in '(project\.)?p': \[p\]$"
                           (model "<properties><p>${project.p}</p><project.p>${p}</project.p></properties>"))))
+  (testing "a dependency can use a property whose value is the project. or pom. expression of the same name"
+    (doseq [[properties expression version] [["<p>${project.p}</p><project.p>7</project.p>" "${p}" "7"]
+                                             ["<project.p>${p}</project.p><p>7</p>" "${project.p}" "7"]
+                                             ["<p>${pom.p}</p><pom.p>7</pom.p>" "1.${p}" "1.7"]
+                                             ["<version>${project.version}</version>" "${version}" "3.8.1"]
+                                             ["<foo.version>${version}</foo.version><version>${project.version}</version>" "${foo.version}" "3.8.1"]]]
+      (testing (str properties " " expression)
+        (is (= version (dep-version (model (str "<properties>" properties "</properties>" (dep expression)))))))))
+  (testing "a property whose value is an unknown project. expression of the same name fails"
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo
+                          #"cycle in 'project.p': \[p\]$"
+                          (model (str "<properties><p>${project.p}</p></properties>" (dep "${p}"))))))
   (testing "testEnvars"
     ;; HOME is not set on Windows, so any plainly named variable will do
     (let [[k v] (first (filter (fn [[k v]] (and (seq v) (re-matches #"[A-Za-z_][A-Za-z0-9_]*" k)))
