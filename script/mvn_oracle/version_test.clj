@@ -30,6 +30,15 @@
       (is (= :lt (sign a b)))
       (is (= :gt (sign b a))))))
 
+(deftest first-item-test
+  (testing "0.0.0.ga.ga.foo, foo and 0.0.0.0.0.foo differ"
+    (is (not= :eq (sign "0.0.0.ga.ga.foo" "foo")))
+    (is (not= :eq (sign "foo" "0.0.0.0.0.foo")))
+    (is (not= :eq (sign "0.0.0.ga.ga.foo" "0.0.0.0.0.foo"))))
+  (testing "a non-ASCII digit is less than 1 and 9"
+    (is (= :gt (sign "1" "\u0668")))
+    (is (= :gt (sign "9" "\u0668")))))
+
 (deftest range-test
   (testing "the bounds tools.deps hands over"
     (is (version/in-range? "2.4.1" "[2.4,2.5)"))

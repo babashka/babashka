@@ -1,6 +1,6 @@
 #!/usr/bin/env bb
 ;; babashka.impl.mvn.metadata's snapshot resolution against
-;; maven-resolver-provider's DefaultVersionResolverTest (Maven 3.9.16): the
+;; maven-resolver-provider's DefaultVersionResolverTest (Maven 3.10.3): the
 ;; newest build per classifier across the local repository's metadata and
 ;; the repositories', from a maven-metadata.xml served by a file: repository.
 ;; Run: ./bb -cp resources/src/babashka script/mvn_oracle/snapshot_test.clj
@@ -67,6 +67,22 @@
   <versioning><snapshot><timestamp>20120809.112920</timestamp><buildNumber>97</buildNumber></snapshot><lastUpdated>20120809112920</lastUpdated>
   <snapshotVersions><snapshotVersion><extension>jar</extension><value>07.20.3-20120809.112920-97</value><updated>20120809112920</updated></snapshotVersion></snapshotVersions>
   </versioning></metadata>")
+
+(deftest invalid-token-test
+  (let [remote (fs/file dir "remote-token")
+        meta-dir (fs/file remote "org/apache/maven/its/dep-mng5324/07.20.3-SNAPSHOT")
+        repo (repo/remote-repo {} ["test" {:url (str (.toURI remote))}])
+        resolved (fn [from to]
+                   (spit (fs/file meta-dir "maven-metadata.xml") (str/replace metadata-xml from to))
+                   (:version (metadata/resolve-snapshot (str (fs/file dir (str (gensym "local-token")))) [repo]
+                                                        (artifact "classifierA" "07.20.3-SNAPSHOT"))))]
+    (fs/create-dirs meta-dir)
+    (testing "metadata with valid versions names the build"
+      (is (= "07.20.3-20120809.112124-88" (resolved "" ""))))
+    (testing "metadata with snapshot version 1:2 names no build"
+      (is (= "07.20.3-SNAPSHOT" (resolved "07.20.3-20120809.112920-97" "1:2"))))
+    (testing "metadata with timestamp ../1 names no build"
+      (is (= "07.20.3-SNAPSHOT" (resolved "<timestamp>20120809.112920" "<timestamp>../1"))))))
 
 (deftest local-copy-test
   (let [local (str (fs/file dir "local2"))
@@ -174,12 +190,12 @@
       (is (nil? (repo/resolve-file! local-pinned [b] pinned))))
     (testing "a -SNAPSHOT build cached from an unlisted repository is unavailable"
       (is (nil? (repo/resolve-file! local-snapshot [b] snapshot))))
-    (testing "a cached pinned build counts once a listed repository has it"
+    (testing "a pinned build cached from an unlisted repository is downloaded from the listed repository c"
       (is (= "88" (slurp (repo/resolve-file! local-pinned [c] pinned))))
-      (is (str/includes? (tracking local-pinned) ">c=")))
-    (testing "a cached -SNAPSHOT build counts once the repository of its metadata has it"
+      (is (str/includes? (tracking local-pinned) (str ">" (#'repo/tracking-key c) "="))))
+    (testing "a -SNAPSHOT build cached from an unlisted repository is downloaded from the listed repository c"
       (is (= "9797" (slurp (repo/resolve-file! local-snapshot [c] snapshot))))
-      (is (str/includes? (tracking local-snapshot) ">c=")))))
+      (is (str/includes? (tracking local-snapshot) (str ">" (#'repo/tracking-key c) "="))))))
 
 (deftest build-files-test
   (let [root (fs/file dir "remote-d")
@@ -194,7 +210,9 @@
     (testing "each build is kept and tracked under its own name"
       (is (= "88" (slurp (fs/file version-dir "dep-mng5324-07.20.3-20120809.112124-88.jar"))))
       (is (= "9797" (slurp (fs/file version-dir "dep-mng5324-07.20.3-20120809.112920-97.jar"))))
-      (is (= #{"dep-mng5324-07.20.3-20120809.112124-88.jar>d=" "dep-mng5324-07.20.3-20120809.112920-97.jar>d="}
+      (is (= (into #{} (map #(str % ">" (#'repo/tracking-key d) "="))
+                   ["dep-mng5324-07.20.3-20120809.112124-88.jar" "dep-mng5324-07.20.3-20120809.112920-97.jar"
+                    "dep-mng5324-07.20.3-SNAPSHOT.jar"])
              (set (filter #(str/includes? % ">") (str/split-lines (slurp (fs/file version-dir "_remote.repositories"))))))))
     (testing "the -SNAPSHOT file is copied again after another tool overwrote it"
       (spit (fs/file version-dir "dep-mng5324-07.20.3-SNAPSHOT.jar") "88")

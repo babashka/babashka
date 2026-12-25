@@ -20,7 +20,8 @@
                        whole)))))
 
 (defn- server
-  "Returns [id credentials], with :headers from configuration/httpHeaders."
+  "Returns a map of the server's id and aliases to its credentials, with
+  :headers from configuration/httpHeaders."
   [el]
   (let [id (child-text el "id")
         headers (reduce
@@ -41,12 +42,14 @@
                                 header-name value)))))
                  {}
                  (some-> (child el "configuration") (child "httpHeaders") (children "property")))]
-    [id
-     (cond-> {:username (interpolate (child-text el "username"))
-              :password (interpolate (child-text el "password"))}
-       (child el "privateKey") (assoc :private-key (interpolate (child-text el "privateKey"))
-                                      :passphrase (interpolate (child-text el "passphrase")))
-       (seq headers) (assoc :headers headers))]))
+    (zipmap
+     (cons id (map text (some-> (child el "aliases") (children "alias"))))
+     (repeat
+      (cond-> {:username (interpolate (child-text el "username"))
+               :password (interpolate (child-text el "password"))}
+        (child el "privateKey") (assoc :private-key (interpolate (child-text el "privateKey"))
+                                       :passphrase (interpolate (child-text el "passphrase")))
+        (seq headers) (assoc :headers headers))))))
 
 (defn- mirror [el]
   {:id (child-text el "id")
@@ -79,19 +82,20 @@
   "Settings from an XML string."
   [s]
   (let [root (babashka.impl.mvn.xml/parse s)]
-    {:servers (into {} (map server (some-> (child root "servers") (children "server"))))
+    {:servers (into {} (mapcat server (some-> (child root "servers") (children "server"))))
      :mirrors (mapv mirror (some-> (child root "mirrors") (children "mirror")))
      :proxies (mapv proxy-entry (some-> (child root "proxies") (children "proxy")))
      :profiles (into {} (map profile (some-> (child root "profiles") (children "profile"))))
      :active-profiles (mapv text (some-> (child root "activeProfiles") (children "activeProfile")))}))
 
 (defn- user-settings-file
-  "~/.m2/settings.xml, read from user.home at call time."
+  "Returns the system property maven.user.settings, or the path of settings.xml in the Maven user directory by default."
   []
-  (str (fs/path (System/getProperty "user.home") ".m2" "settings.xml")))
+  (or (System/getProperty "maven.user.settings")
+      (env/user-conf-file "settings.xml")))
 
 (defn read-settings
-  "The user settings, or an empty map when there is no settings.xml."
+  "Returns the user settings, or an empty map if the settings file is absent."
   []
   (let [f (user-settings-file)]
     (if (fs/exists? f)

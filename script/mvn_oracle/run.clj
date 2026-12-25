@@ -18,7 +18,7 @@
 (def jvm-deps
   {:aliases {:o {:extra-paths ["script"]
                  :extra-deps {'org.clojure/tools.deps
-                              {:mvn/version "0.31.1638"
+                              {:mvn/version "0.33.1664"
                                :exclusions ['org.clojure/tools.deps.maven-s3-transporter]}}}}})
 
 (defn- run-side [entry side]

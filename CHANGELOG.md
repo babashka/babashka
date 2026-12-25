@@ -13,16 +13,12 @@ Thanks to all [sponsors](https://github.com/sponsors/borkdude) who make this wor
 
 <!-- - [ ] check for new releases of the artifacts in script/vendored.edn -->
 <!-- - [ ] bump each with bb script/vendor_bundled_sources.clj <lib> <version> -->
-<!-- - [ ] check that the MIMA version tools.deps depends on still uses Maven 3.9.16 and resolver 1.9.27 -->
+<!-- - [ ] check that the MIMA version tools.deps depends on still uses Maven 3.10.3 and resolver 2.0.27 -->
 <!-- - [ ] after a GraalVM bump: check if -H:DisableIntrinsics=Math.cbrt in native-image.properties can go (#2334) -->
 
 ## Unreleased
 
 - Support `proxy` of `java.net.Socket` and `javax.net.ssl.SSLSocketFactory`
-- Fix HTTP 407 from a proxy with a password when `add-deps` runs after an HTTP request
-- Resolving dependencies through a proxy with a password no longer sets the `jdk.http.auth.tunneling.disabledSchemes` system property
-- Send a wrong proxy password once instead of 16 times when downloading a dependency, and include the HTTP 407 in the error
-- Do not send the proxy password to an `http://` repository that answers HTTP 401
 - Fix `instance?` with an imported `clojure.core.async.impl.protocols.ReadPort`, which returned `false` for every channel
 - Bump `process` to `0.6.27`
 - Fix calling methods on the `JarURLConnection`, `JarFile` and `JarEntry` of a `jar:` URL
@@ -37,6 +33,8 @@ Thanks to all [sponsors](https://github.com/sponsors/borkdude) who make this wor
 - Bump GraalVM to `25.6.5.1`. The macOS amd64 binary stays on `25.0.1`, the last version Oracle ships for that platform
 - The GraalVM bump removes five root certificates, except on macOS amd64: emSign Root CA G1 and G2, emSign ECC Root CA G3, AAA Certificate Services and LuxTrust Global Root
 - Fix a segfault when creating a `babashka.ffi` callback on Linux aarch64 with a recent CPU
+- Bump `tools.deps` to `0.33.1664`
+- Dep resolution improvements
 
 ### News
 

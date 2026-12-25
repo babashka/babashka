@@ -140,7 +140,7 @@
                                     {:status 407 :headers {"Proxy-Authenticate" "Basic realm=\"proxy\""}}))
                                 {:port 0 :legacy-return-value? false})]
     (try
-      [(try (http/fetch "http://repo.invalid/a.pom"
+      [(try (http/fetch-checksum-text "http://repo.invalid/a.pom"
                         (assoc opts :proxy {:host "127.0.0.1" :port (server/server-port stop)
                                             :username user :password "proxypw"}))
             (catch Exception e (ex-message e)))

@@ -86,5 +86,17 @@
       (is (= (str "foo\\{" no-braces "\\}") (#'cipher/undecorate mixed)))
       (is (= "aaa" (#'cipher/undecorate "{aaa}"))))))
 
+(deftest user-conf-test
+  (testing "maven.user.conf selects the directory of settings-security.xml"
+    (fs/with-temp-dir [dir {}]
+      (System/setProperty "maven.user.conf" (str dir))
+      (try
+        (is (= (security-file dir) (#'cipher/security-file)))
+        (testing "and settings.security takes precedence over maven.user.conf"
+          (System/setProperty "settings.security" "other.xml")
+          (is (= "other.xml" (#'cipher/security-file))))
+        (finally (System/clearProperty "maven.user.conf")
+                 (System/clearProperty "settings.security"))))))
+
 (let [{:keys [fail error]} (t/run-tests 'cipher-test)]
   (System/exit (if (zero? (+ fail error)) 0 1)))

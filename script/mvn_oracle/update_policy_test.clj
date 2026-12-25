@@ -1,5 +1,5 @@
 #!/usr/bin/env bb
-;; Metadata update policies and transfer status tests for Maven Resolver 1.9.27 compatibility.
+;; Metadata update policies and transfer status tests for Maven Resolver 2.0.27 compatibility.
 ;; Run: ./bb -cp resources/src/babashka script/mvn_oracle/update_policy_test.clj
 (ns update-policy-test
   (:require [babashka.fs :as fs]
@@ -105,6 +105,24 @@
     (is (= "b5daacb2a17f8ca7cc9502505108c93c9132556b" (#'metadata/auth-digest {:private-key "/k" :passphrase "pp"})))
     (is (= "d8179bf776c541ceb385713c6f74d2cae751f256" (#'metadata/auth-digest {:username "u" :password "p" :private-key "/k" :passphrase "pp"})))))
 
+(deftest metadata-file-name-test
+  (let [root (fs/file dir "names-remote")
+        rel "g/a"]
+    (fs/create-dirs (fs/file root rel))
+    (spit (fs/file root rel "maven-metadata.xml") "<metadata/>")
+    (doseq [[id file-name] {"r" "maven-metadata-r.xml"
+                            "a:b" "maven-metadata-a-COLON-b.xml"
+                            "a/b" "maven-metadata-a-SLASH-b.xml"
+                            ".." "maven-metadata--DOTDOT-.xml"}]
+      (testing (str "metadata of the repository " id " is cached as " file-name)
+        (let [local (fs/create-temp-dir)
+              url (str (.toURI (fs/file root)))]
+          (session/with-session
+            (is (= "<metadata/>"
+                   (#'metadata/cached-text! local {:id id :url url :display-url url} rel {:update :daily :checksum :ignore} 0))))
+          (is (= #{file-name "resolver-status.properties"}
+                 (set (map fs/file-name (fs/list-dir (fs/file local rel)))))))))))
+
 (deftest missing-and-unreadable-metadata-test
   (let [local (str (fs/file dir "local"))
         remote (fs/file dir "remote")
@@ -125,6 +143,26 @@
       (is (= {:version "1.0-SNAPSHOT" :repo :none} (metadata/resolve-snapshot local [repo] art)))
       (is (= [] (:versions (metadata/versions local [repo] art)))))))
 
+(deftest invalid-token-test
+  (let [remote (fs/file dir "remote-token")
+        _ (fs/create-dirs (fs/file remote "g/a"))
+        policy {:enabled true :update :always :checksum :ignore}
+        repo {:id "token" :url (str (.toURI remote)) :snapshots policy :releases policy}
+        versions (fn [versioning]
+                   (spit (fs/file remote "g/a/maven-metadata.xml") (str "<metadata><versioning>" versioning "</versioning></metadata>"))
+                   (:versions (metadata/versions (str (fs/file dir (str (gensym "local-token")))) [repo]
+                                                 {:group "g" :artifact "a" :version "1" :extension "jar"})))]
+    (testing "metadata with version 1..0 lists 1..0 and 1"
+      (is (= ["1" "1..0"] (sort (versions "<versions><version>1</version><version>1..0</version></versions>")))))
+    (doseq [token [".." "../1" "1/2" "1\\2" "1:2"]]
+      (testing (str "metadata with version " token " lists no versions")
+        (is (= [] (versions (str "<versions><version>1</version><version>" token "</version></versions>"))))))
+    (testing "metadata with latest ../1 lists no versions"
+      (is (= [] (versions "<latest>../1</latest><versions><version>1</version></versions>"))))
+    (testing "artifact ../r throws"
+      (is (thrown-with-msg? IllegalArgumentException #"Invalid artifactId"
+                            (metadata/versions (str (fs/file dir "local-artifact")) [] {:group "g" :artifact "../r"}))))))
+
 (deftest metadata-nature-test
   (let [local (str (fs/file dir "local-nature"))
         remote (fs/file dir "remote-nature")
@@ -143,16 +181,51 @@
       (is (= ["1.0"] (versions (repo (policy true :always) (policy false :always)) :release-or-snapshot))))
     (testing ":release-or-snapshot skips a repository with both policies disabled"
       (is (nil? (#'metadata/metadata-policy (repo (policy false :always) (policy false :always)) :release-or-snapshot))))
-    (testing ":release-or-snapshot applies the more frequent update policy"
-      (is (= :always (:update (#'metadata/metadata-policy (repo (policy true :never) (policy true :always)) :release-or-snapshot))))
-      (is (= 5 (:update (#'metadata/metadata-policy (repo (policy true 5) (policy true :daily)) :release-or-snapshot))))
-      (is (= :daily (:update (#'metadata/metadata-policy (repo (policy true :daily) (policy true :never)) :release-or-snapshot)))))
+    (testing ":release-or-snapshot applies the less frequent update policy"
+      (is (= :never (:update (#'metadata/metadata-policy (repo (policy true :never) (policy true :always)) :release-or-snapshot))))
+      (is (= :daily (:update (#'metadata/metadata-policy (repo (policy true 5) (policy true :daily)) :release-or-snapshot))))
+      (is (= :never (:update (#'metadata/metadata-policy (repo (policy true :daily) (policy true :never)) :release-or-snapshot)))))
     (testing ":snapshot ignores the releases policy"
       (is (= :never (:update (#'metadata/metadata-policy (repo (policy true :always) (policy true :never)) :snapshot)))))
     (testing ":release-or-snapshot is the default"
       (is (= ["1.1-SNAPSHOT"] (:versions (metadata/versions local [(repo (policy false :always) (policy true :always))] art)))))
-    (testing ":release-or-snapshot applies the more lenient checksum policy"
-      (is (= :warn (:checksum (#'metadata/metadata-policy (repo (assoc (policy true :always) :checksum :fail) (policy true :always)) :release-or-snapshot)))))))
+    (testing ":release-or-snapshot applies the stricter checksum policy"
+      (is (= :fail (:checksum (#'metadata/metadata-policy (repo (assoc (policy true :always) :checksum :fail) (policy true :always)) :release-or-snapshot)))))))
+
+(deftest release-and-snapshot-update-policy-test
+  (let [property "aether.remoteRepositoryManager.natureMergeWeakestUpdatePolicy"
+        policy (fn [update] {:enabled (some? update) :update (or update :always) :checksum :ignore})
+        versions-after-publish
+        (fn [releases snapshots]
+          (let [dir (fs/create-temp-dir {:dir dir})
+                remote (fs/file dir "remote")
+                _ (fs/create-dirs (fs/file remote "g/a"))
+                repo {:id "test" :url (str (.toURI remote)) :releases (policy releases) :snapshots (policy snapshots)}
+                publish (fn [& versions]
+                          (spit (fs/file remote "g/a/maven-metadata.xml")
+                                (str "<metadata><versioning><versions>"
+                                     (str/join (map #(str "<version>" % "</version>") versions))
+                                     "</versions></versioning></metadata>")))
+                versions #(session/with-session
+                            (:versions (metadata/versions (str (fs/file dir "local")) [repo] {:group "g" :artifact "a"})))]
+            (publish "1.0")
+            (versions)
+            (publish "1.0" "2.0")
+            (versions)))]
+    (doseq [[releases snapshots expected] [[:never :always ["1.0"]]
+                                           [:always :never ["1.0"]]
+                                           [:daily :always ["1.0"]]
+                                           [:always :always ["1.0" "2.0"]]
+                                           [:never nil ["1.0"]]
+                                           [:always nil ["1.0" "2.0"]]]]
+      (testing (str "releases " releases " and snapshots " (or snapshots "disabled") " list " expected)
+        (is (= expected (versions-after-publish releases snapshots)))))
+    (testing (str property " applies the more frequent update policy")
+      (System/setProperty property "true")
+      (try
+        (is (= ["1.0" "2.0"] (versions-after-publish :never :always)))
+        (is (= ["1.0" "2.0"] (versions-after-publish :always :never)))
+        (finally (System/clearProperty property))))))
 
 (deftest metadata-checksum-test
   (let [local (str (fs/file dir "local-checksum"))
@@ -187,6 +260,43 @@
       (let [[found err] (versions :ignore)]
         (is (= ["1.0"] found))
         (is (not (str/includes? err "Checksum")))))))
+
+(deftest release-and-snapshot-checksum-policy-test
+  (let [property "aether.remoteRepositoryManager.natureMergeWeakestChecksumPolicy"
+        remote (fs/file dir "remote-checksum-merge")
+        _ (fs/create-dirs (fs/file remote "g/a"))
+        policy (fn [checksum] {:enabled (some? checksum) :update :always :checksum (or checksum :fail)})
+        outcome (fn [releases snapshots]
+                  (let [repo {:id "test" :url (str (.toURI remote)) :releases (policy releases) :snapshots (policy snapshots)}
+                        err (java.io.StringWriter.)
+                        found (session/with-session
+                                (binding [*err* err]
+                                  (:versions (metadata/versions (str (fs/create-temp-dir {:dir dir})) [repo] {:group "g" :artifact "a"}))))]
+                    (cond
+                      (empty? found) :rejected
+                      (str/includes? (str err) "Checksum validation failed") :reported
+                      :else :accepted)))]
+    (spit (fs/file remote "g/a/maven-metadata.xml")
+          "<metadata><versioning><versions><version>1.0</version></versions></versioning></metadata>")
+    (spit (fs/file remote "g/a/maven-metadata.xml.sha1") "0000000000000000000000000000000000000000")
+    (doseq [[releases snapshots expected] [[:fail :ignore :rejected]
+                                           [:ignore :fail :rejected]
+                                           [:fail :warn :rejected]
+                                           [:warn :fail :rejected]
+                                           [:warn :ignore :reported]
+                                           [:ignore :warn :reported]
+                                           [:fail :fail :rejected]
+                                           [:ignore :ignore :accepted]
+                                           [:fail nil :rejected]
+                                           [:ignore nil :accepted]]]
+      (testing (str "releases " releases " and snapshots " (or snapshots "disabled") ": a wrong checksum is " (name expected))
+        (is (= expected (outcome releases snapshots)))))
+    (testing (str property " applies the more lenient checksum policy")
+      (System/setProperty property "true")
+      (try
+        (is (= :accepted (outcome :fail :ignore)))
+        (is (= :reported (outcome :warn :fail)))
+        (finally (System/clearProperty property))))))
 
 (deftest server-error-test
   (let [local (str (fs/file dir "local-500"))

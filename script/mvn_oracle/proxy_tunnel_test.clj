@@ -11,7 +11,7 @@
            [java.security KeyStore]
            [javax.net.ssl KeyManagerFactory SSLContext SSLSocket]))
 
-;; keytool -genkeypair -alias repo -keyalg EC -groupname secp256r1 -validity 36500 -dname CN=repo.invalid -ext SAN=dns:repo.invalid,dns:cdn.invalid -storetype PKCS12 -storepass changeit
+;; keytool -genkeypair -alias repo -keyalg EC -groupname secp256r1 -validity 36500 -dname CN=repo.invalid -ext SAN=dns:repo.invalid,dns:cdn.invalid,dns:repo.1a,dns:cdn.1a -storetype PKCS12 -storepass changeit
 (def key-store "script/mvn_oracle/proxy-tunnel-test.p12")
 
 (System/setProperty "javax.net.ssl.trustStore" key-store)
@@ -78,7 +78,7 @@
             (when-let [[line headers] (read-head (.getInputStream tls))]
               (let [[method uri] (str/split line #" ")
                     request {:method method :url (str "https://" (str/replace authority ":443" "") uri)
-                             :authorization (get headers "authorization")}]
+                             :authorization (get headers "authorization") :token (get headers "job-token")}]
                 (swap! requests conj request)
                 (write-response (.getOutputStream tls) (cond-> (handler request) (= "HEAD" method) (dissoc :body)))
                 (recur)))))))))
@@ -123,21 +123,19 @@
     (fn [port requests]
       (testing "a JDK client used before the resolver does not prevent a download"
         (is (= 407 (proxied-get port)))
-        (is (= "pom" (http/fetch "https://repo.invalid/a.pom" (tunnel-opts port)))))
+        (is (= "pom" (http/fetch-checksum-text "https://repo.invalid/a.pom" (tunnel-opts port)))))
       (testing "the resolver does not change which credentials a JDK client sends"
         (is (= 407 (proxied-get port)))
         (is (nil? (System/getProperty "jdk.http.auth.tunneling.disabledSchemes"))))
       (testing "an HTTPS:// repository URL goes through the tunnel"
-        (is (= "pom" (http/fetch "HTTPS://repo.invalid/a.pom" (tunnel-opts port)))))
+        (is (= "pom" (http/fetch-checksum-text "HTTPS://repo.invalid/a.pom" (tunnel-opts port)))))
       (testing "HTTP 404 reports an absent file"
-        (is (nil? (http/fetch "https://repo.invalid/b.pom" (tunnel-opts port))))
-        (is (false? (http/exists? "https://repo.invalid/b.pom" (tunnel-opts port))))
-        (is (true? (http/exists? "https://repo.invalid/a.pom" (tunnel-opts port)))))
+        (is (nil? (http/fetch-checksum-text "https://repo.invalid/b.pom" (tunnel-opts port)))))
       (testing "sequential requests share a tunnel"
         (is (= 1 (count (filter #(= proxy-auth (:auth %)) @requests)))))
       (testing "20 parallel requests return the file"
         (is (= (repeat 20 "pom")
-               (doall (pmap (fn [_] (http/fetch "https://repo.invalid/a.pom" (tunnel-opts port)))
+               (doall (pmap (fn [_] (http/fetch-checksum-text "https://repo.invalid/a.pom" (tunnel-opts port)))
                             (range 20)))))))))
 
 (deftest tunnel-redirect-test
@@ -146,6 +144,8 @@
                 (case url
                   "https://repo.invalid/same.pom" {:status 302 :headers {"Location" "/a.pom"}}
                   "https://repo.invalid/upper.pom" {:status 302 :headers {"Location" "HTTPS://repo.invalid/a.pom"}}
+                  "https://repo.invalid/port.pom" {:status 302 :headers {"Location" "https://repo.invalid:443/a.pom"}}
+                  "https://repo.1a/r.pom" {:status 302 :headers {"Location" "https://cdn.1a/a.pom"}}
                   "https://repo.invalid/other.pom" {:status 302 :headers {"Location" "https://cdn.invalid/a.pom"}}
                   "https://repo.invalid/http.pom" {:status 302 :headers {"Location" "http://repo.invalid/a.pom"}}
                   "https://repo.invalid/loop.pom" {:status 302 :headers {"Location" "/loop.pom"}}
@@ -153,7 +153,7 @@
     (fn [port requests]
       (let [fetch (fn [file]
                     (reset! requests [])
-                    (http/fetch (str "https://repo.invalid/" file)
+                    (http/fetch-checksum-text (str "https://repo.invalid/" file)
                                 (assoc (tunnel-opts port) :auth ["u" "p"])))
             seen (fn [] (keep (fn [{:keys [url authorization]}] (when url [url authorization])) @requests))]
         (testing "a redirect to the same host keeps the repository credentials"
@@ -162,9 +162,24 @@
         (testing "a redirect from https:// to HTTPS:// on the same host keeps the repository credentials"
           (is (= "pom" (fetch "upper.pom")))
           (is (= [["https://repo.invalid/upper.pom" "Basic dTpw"] ["https://repo.invalid/a.pom" "Basic dTpw"]] (seen))))
+        (testing "a redirect to port 443 on the same host keeps the repository credentials"
+          (is (= "pom" (fetch "port.pom")))
+          (is (= [["https://repo.invalid/port.pom" "Basic dTpw"] ["https://repo.invalid/a.pom" "Basic dTpw"]] (seen))))
+        (testing "a redirect from repo.1a to cdn.1a drops the repository credentials and the configured headers"
+          (reset! requests [])
+          (is (= "pom" (http/fetch-checksum-text "https://repo.1a/r.pom"
+                                                 (assoc (tunnel-opts port) :auth ["u" "p"] :headers {"Job-Token" "secret"}))))
+          (is (= [["https://repo.1a/r.pom" "Basic dTpw" "secret"] ["https://cdn.1a/a.pom" nil nil]]
+                 (keep (fn [{:keys [url authorization token]}] (when url [url authorization token])) @requests))))
         (testing "a redirect to another host drops the repository credentials"
           (is (= "pom" (fetch "other.pom")))
           (is (= [["https://repo.invalid/other.pom" "Basic dTpw"] ["https://cdn.invalid/a.pom" nil]] (seen))))
+        (testing "a redirect to another host drops the configured headers"
+          (reset! requests [])
+          (is (= "pom" (http/fetch-checksum-text "https://repo.invalid/other.pom"
+                                                 (assoc (tunnel-opts port) :headers {"Job-Token" "secret"}))))
+          (is (= [["https://repo.invalid/other.pom" "secret"] ["https://cdn.invalid/a.pom" nil]]
+                 (keep (fn [{:keys [url token]}] (when url [url token])) @requests))))
         (testing "a redirect to http fails"
           (is (thrown-with-msg? Exception #"HTTP 302" (fetch "http.pom"))))
         (testing "an endless redirect fails after 5 requests"
@@ -175,30 +190,28 @@
   "Returns the file or the error message with PORT as the port of the proxy, and the number of CONNECT requests.
   interval is the retry interval in milliseconds."
   [refusals interval]
-  (System/setProperty "aether.connector.http.retryHandler.interval" (str interval))
+  (System/setProperty "aether.transport.http.retryHandler.interval" (str interval))
   (try
     (with-tunnel-proxy
       {:refusals refusals :handler (fn [_] {:status 200 :body "pom"})}
       (fn [port requests]
-        [(try (http/fetch "https://repo.invalid/a.pom" (tunnel-opts port))
+        [(try (http/fetch-checksum-text "https://repo.invalid/a.pom" (tunnel-opts port))
               (catch Exception e (str/replace (ex-message e) (str port) "PORT")))
          (count (filter :connect @requests))]))
-    (finally (System/clearProperty "aether.connector.http.retryHandler.interval"))))
+    (finally (System/clearProperty "aether.transport.http.retryHandler.interval"))))
 
 (deftest tunnel-refusal-test
-  (doseq [status [403 407 502]]
+  (doseq [status [403 407 500]]
     (testing (str "HTTP " status " to CONNECT fails after 1 request")
       (is (= [(str "HTTP " status " for https://repo.invalid/a.pom from proxy 127.0.0.1:PORT") 1]
              (fetch-with-refusals [{:status status}] 0)))))
-  (doseq [status [429 503]]
+  (doseq [status [429 502 503 504]]
     (testing (str "HTTP " status " to CONNECT opens another tunnel")
       (is (= ["pom" 2] (fetch-with-refusals [{:status status}] 0))))
     (testing (str "HTTP " status " to every CONNECT fails after 4 requests")
       (is (= [(str "HTTP " status " for https://repo.invalid/a.pom from proxy 127.0.0.1:PORT") 4]
              (fetch-with-refusals (repeat 4 {:status status}) 0)))))
   (testing "Retry-After of a refusal takes precedence over the retry interval"
-    (is (= ["HTTP 503 for https://repo.invalid/a.pom from proxy 127.0.0.1:PORT" 1]
-           (fetch-with-refusals [{:status 503}] 400000)))
     (is (= ["pom" 2]
            (fetch-with-refusals [{:status 503 :headers {"Retry-After" "0"}}] 400000))))
   (testing "a redirect from the proxy is not followed"
@@ -211,7 +224,7 @@
       {:handler (fn [_] {:status 403})}
       (fn [port _]
         (is (thrown-with-msg? Exception #"HTTP 403 for https://repo.invalid/a.pom$"
-                              (http/fetch "https://repo.invalid/a.pom" (tunnel-opts port))))))))
+                              (http/fetch-checksum-text "https://repo.invalid/a.pom" (tunnel-opts port))))))))
 
 (deftest tunnel-failure-test
   (with-tunnel-proxy
@@ -219,12 +232,12 @@
     (fn [port requests]
       (testing "a wrong password is sent once"
         (is (thrown-with-msg? Exception #"HTTP 407 for https://repo.invalid/a.pom from proxy 127.0.0.1:\d+$"
-                              (http/fetch "https://repo.invalid/a.pom"
+                              (http/fetch-checksum-text "https://repo.invalid/a.pom"
                                           (assoc-in (tunnel-opts port) [:proxy :password] "wrong"))))
         (is (= 1 (count @requests))))
       (testing "a certificate for another host fails"
         (is (thrown-with-msg? Exception #"wrong.invalid"
-                              (http/fetch "https://wrong.invalid/a.pom" (tunnel-opts port))))
+                              (http/fetch-checksum-text "https://wrong.invalid/a.pom" (tunnel-opts port))))
         (is (not-any? :url @requests))))))
 
 (let [{:keys [fail error]} (t/run-tests 'proxy-tunnel-test)]

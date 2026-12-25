@@ -47,33 +47,44 @@
 
 (defn- not-found-message
   "Returns the tools.deps message for a missing artifact. A -SNAPSHOT names
-  the build and repository its metadata picks, other versions the first
-  repository enabled for their release or snapshot policy. Present means
+  the build and repository its metadata picks, other versions the
+  repositories enabled for their release or snapshot policy. Present means
   the named build's file is in the local repository."
   [local-repo repos {:keys [group artifact extension classifier version] :as a}]
   (let [gav #(str group ":" artifact ":" extension (when classifier (str ":" classifier)) ":" %)
         picked (when (str/ends-with? version "-SNAPSHOT")
                  (metadata/resolve-snapshot local-repo repos a))
-        [build repo] (if (map? (:repo picked))
-                       [(:version picked) (:repo picked)]
-                       [version (let [policy (if (coords/snapshot? version) :snapshots :releases)]
-                                  (first (filter #(get-in % [policy :enabled]) repos)))])
-        cached? (fs/exists? (fs/path local-repo (coords/version-dir a) (coords/file-name (assoc a :version build))))]
+        [build tried] (cond
+                        (map? (:repo picked)) [(:version picked) [(:repo picked)]]
+                        (and picked (nil? (:repo picked))) [version []]
+                        :else [version (repo/enabled-repos repos (if (coords/snapshot? version) :snapshots :releases))])
+        timestamped? (and (coords/snapshot? version) (not picked))
+        not-found (fn [repo]
+                    (str "Could not find artifact " (gav build)
+                         (when repo (str " in " (:id repo) " (" (:display-url repo) ")"))))
+        additional (sort (map #(str (gav version) " from " (:id %) ": " (not-found %)) (rest tried)))
+        cached? (and (or (seq tried) (not timestamped?))
+                     (repo/cached? (fs/path local-repo (coords/version-dir a) (coords/file-name (assoc a :version build))) a))]
     (str "The following artifacts could not be resolved: " (gav version)
          (if cached? " (present, but unavailable)" " (absent)")
-         ": Could not find artifact " (gav build)
-         (when repo (str " in " (:id repo) " (" (:display-url repo) ")")))))
+         ": " (not-found (first tried))
+         (when (seq additional)
+           (str " (additional failures: " (str/join "; " additional) ")")))))
 
 ;; POMs
 
 (defn- pom-repos
   "Returns the configured repositories, then the ones a POM declares,
-  http: ones included."
+  http: ones included.
+  Skips a declared repository with the id of an earlier one."
   [config declared]
-  (into (repos config)
-        (comp (filter :url)
-              (map (fn [{:keys [id url]}] (repo/remote-repo (settings) [id {:url url}]))))
-        declared))
+  (reduce (fn [acc {:keys [id url]}]
+            (let [repo (repo/remote-repo (settings) [id {:url url}])]
+              (if (some #(= (:id repo) (:id %)) acc)
+                acc
+                (conj acc repo))))
+          (vec (repos config))
+          (filter :url declared)))
 
 (defn- read-pom
   "POM text for a gav map, downloaded when needed. nil when no repository
@@ -134,7 +145,7 @@
   dependencies when the POM is missing, or when it or a parent or BOM does
   not parse or is invalid."
   [lib coord config]
-  (let [ctx (pom-ctx config)
+  (let [ctx (assoc (pom-ctx config) :external true)
         [group artifact] (coords/lib->names lib)]
     (loop [gav {:group group :artifact artifact :version (:mvn/version coord)}
            hops 0]
@@ -146,6 +157,13 @@
                              (invalid-pom gav e)
                              (throw e))))
               relocation (:relocation model)]
+          (doseq [[k tag] [[:group "groupId"] [:artifact "artifactId"] [:version "version"]]
+                  :let [v (get relocation k)]
+                  :when (coords/invalid-component? v)]
+            (throw (ex-info (str "Invalid relocation " tag " '" v "' in artifact descriptor for "
+                                 (:group gav) ":" (:artifact gav) ":jar:" (:version gav)
+                                 ": not a valid artifact coordinate component")
+                            {:lib lib :coord coord})))
           (if (and relocation (< hops 10))
             (recur {:group (or (:group relocation) (:group gav))
                     :artifact (or (:artifact relocation) (:artifact gav))
@@ -164,11 +182,22 @@
        optional (assoc :optional true)
        (seq exclusions) (assoc :exclusions (into #{} (map #(symbol (:group %) (:artifact %))) exclusions)))]))
 
+(defn- pom-source
+  "Returns a description of the POM in text with its coordinates and file.
+  file is the path of the POM, or nil if it is not on disk."
+  [text file]
+  (let [gav (try (str/join ":" (remove nil? (pom/coordinates (pom/parse text))))
+                 (catch clojure.lang.ExceptionInfo _ nil))]
+    (cond (str/blank? gav) (str "POM" (when file (str " " file)))
+          file (str "POM " gav " (" file ")")
+          :else (str "POM " gav))))
+
 (defn model-from-text
   "The effective model of a POM given as text, parents and BOMs from the
   repositories in config."
   [text config]
-  (pom/effective-model (pom/parse text) (pom-ctx config)))
+  (pom/with-source (delay (pom-source text nil))
+    #(pom/effective-model (pom/parse text :strict true) (pom-ctx config))))
 
 (declare read-local-pom)
 
@@ -186,17 +215,16 @@
   [file config]
   (let [file (fs/canonicalize file)]
     (try
-      (let [raw (pom/parse (slurp (fs/file file)))
+      (let [raw (pom/parse (slurp (fs/file file)) :strict true)
             model-version (:model-version raw)]
         (cond
           (nil? model-version) (invalid-model! file "'modelVersion' is missing.")
           (not= "4.0.0" model-version)
           (invalid-model! file (str "'modelVersion' of '" model-version "' is not supported, use 4.0.0.")))
-        (let [model (pom/effective-model raw {:read-pom (read-local-pom config)
-                                              :resolve-version (partial parent-version config)
-                                              :cache (model-cache)
-                                              :basedir (str (fs/parent file))
-                                              :pom-file (str file)})]
+        (let [model (pom/effective-model raw (assoc (pom-ctx config)
+                                                    :read-pom (read-local-pom config)
+                                                    :basedir (str (fs/parent file))
+                                                    :pom-file (str file)))]
           (doseq [[k tag] [[:group "groupId"] [:artifact "artifactId"] [:version "version"]]
                   :when (str/blank? (get model k))]
             (invalid-model! file (str "'" tag "' is missing.")))
@@ -413,7 +441,7 @@
                 (if (fs/directory? f) (fs/file f "pom.xml") f)))
           on-disk (when (and f (fs/exists? f))
                     (let [text (slurp f)
-                          [g a v] (pom/coordinates (pom/parse text))]
+                          [g a v] (pom/coordinates (pom/with-source (str "parent POM " (fs/canonicalize f)) #(pom/parse text)))]
                       (when (and (= [group artifact] [g a])
                                  (if (coords/version-range? version)
                                    (version/in-range? v version)
@@ -424,12 +452,11 @@
 
 (defn- local-model [{:keys [deps/root]} config]
   (let [root (str (fs/canonicalize root))
-        text (slurp (fs/file root "pom.xml"))]
-    (pom/effective-model (pom/parse text)
-                         {:read-pom (read-local-pom config)
-                          :resolve-version (partial parent-version config)
-                          :cache (model-cache)
-                          :basedir root})))
+        file (fs/file root "pom.xml")
+        text (slurp file)]
+    (pom/with-source (delay (pom-source text file))
+      #(pom/effective-model (pom/parse text :strict true)
+                            (assoc (pom-ctx config) :read-pom (read-local-pom config) :basedir root)))))
 
 (defmethod ext/coord-deps :pom
   [_lib coord _manifest config]

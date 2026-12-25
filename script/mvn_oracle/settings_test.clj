@@ -203,6 +203,13 @@
       (is (= {"Private-Token" "t"} (:headers (repo/remote-repo s ["private" {:url "https://private.example.com/"}]))))
       (is (nil? (:headers (repo/remote-repo s ["other" {:url "https://other.example.com/"}])))))))
 
+(deftest server-aliases-test
+  (testing "the aliases b and c have the credentials of server a"
+    (let [{:keys [servers]} (settings/parse (str "<settings><servers><server><id>a</id><username>u</username><password>p</password>"
+                                                 "<aliases><alias>b</alias><alias>c</alias></aliases></server></servers></settings>"))]
+      (is (= #{"a" "b" "c"} (set (keys servers))))
+      (is (= {:username "u" :password "p"} (servers "a") (servers "b") (servers "c"))))))
+
 (deftest server-credentials-test
   (let [s (settings/parse (str "<settings><servers>"
                                "<server><id>key</id><privateKey>/k</privateKey><passphrase>pp</passphrase></server>"
@@ -266,11 +273,32 @@
       (is (false? (get-in (first (merged {:snapshots {:enabled false}} {:snapshots {:enabled false}})) [:snapshots :enabled]))))
     (testing "the mirror ignores the update policy of a disabled repository"
       (is (= :daily (get-in (first (merged {:snapshots {:enabled false :update :always}} {})) [:snapshots :update]))))
-    (testing "two enabled repositories merge into the more frequent update policy and the more lenient checksum policy"
+    (testing "two enabled repositories merge into the more frequent update policy"
       (is (= {:enabled true :update :always :checksum :warn}
-             (:releases (first (merged {:releases {:update :never :checksum :fail}} {:releases {:update :always :checksum :warn}})))))
-      (is (= {:enabled true :update 5 :checksum :ignore}
-             (:releases (first (merged {:releases {:update 5 :checksum :ignore}} {:releases {:update :daily :checksum :fail}}))))))
+             (:releases (first (merged {:releases {:update :never}} {:releases {:update :always}})))))
+      (is (= {:enabled true :update 5 :checksum :warn}
+             (:releases (first (merged {:releases {:update 5}} {:releases {:update :daily}}))))))
+    (let [checksum (fn [a b] (get-in (first (merged {:releases a} {:releases b})) [:releases :checksum]))
+          disabled (fn [policy] {:enabled false :checksum policy})]
+      (doseq [[a b expected] [[{:checksum :fail} {:checksum :ignore} :fail]
+                              [{:checksum :fail} {:checksum :warn} :fail]
+                              [{:checksum :warn} {:checksum :ignore} :warn]
+                              [{:checksum :ignore} {:checksum :fail} :ignore]
+                              [{:checksum :warn} {:checksum :fail} :warn]
+                              [{:checksum :ignore} {:checksum :warn} :ignore]
+                              [{:checksum :fail} {:checksum :fail} :fail]
+                              [(disabled :fail) {:checksum :ignore} :fail]
+                              [(disabled :fail) {:checksum :warn} :fail]
+                              [(disabled :ignore) {:checksum :fail} :fail]
+                              [{:checksum :fail} (disabled :ignore) :fail]]]
+        (testing (str "repositories with releases " a " and " b " merge into checksum policy " expected)
+          (is (= expected (checksum a b)))))
+      (testing "aether.remoteRepositoryManager.rawRepositoryChecksumPolicyDowngrade applies the more lenient checksum policy"
+        (System/setProperty "aether.remoteRepositoryManager.rawRepositoryChecksumPolicyDowngrade" "true")
+        (try
+          (is (= :ignore (checksum {:checksum :fail} {:checksum :ignore})))
+          (is (= :ignore (checksum (disabled :fail) {:checksum :ignore})))
+          (finally (System/clearProperty "aether.remoteRepositoryManager.rawRepositoryChecksumPolicyDowngrade")))))
     (testing "a :mvn/repos entry keeps its policies over a settings profile repository with the same id"
       (let [profile (settings/parse (str "<settings><profiles><profile><id>p</id><repositories>"
                                          "<repository><id>central</id><url>https://other.example.com/</url></repository>"
@@ -306,6 +334,35 @@
         (is (thrown-with-msg? clojure.lang.ExceptionInfo #"^Invalid httpHeaders property for server s in settings.xml"
                               (parse props))
             props)))))
+
+(deftest settings-file-test
+  (fs/with-temp-dir [dir {}]
+    (let [write (fn [file id]
+                  (fs/create-dirs (fs/parent (fs/file dir file)))
+                  (spit (fs/file dir file) (str "<settings><servers><server><id>" id "</id></server></servers></settings>")))
+          server-ids (fn [props]
+                       (let [props (into {"user.home" (str dir)} (map (fn [[k v]] [k (str (fs/path dir v))])) props)
+                             old (into {} (map (fn [k] [k (System/getProperty k)])) (keys props))]
+                         (try
+                           (doseq [[k v] props] (System/setProperty k v))
+                           (vec (keys (:servers (settings/read-settings))))
+                           (finally
+                             (doseq [[k v] old]
+                               (if v (System/setProperty k v) (System/clearProperty k)))))))]
+      (write ".m2/settings.xml" "home")
+      (write "conf/settings.xml" "conf")
+      (write "other.xml" "other")
+      (testing "settings are read from ~/.m2 by default"
+        (is (= ["home"] (server-ids {}))))
+      (testing "maven.user.conf replaces ~/.m2"
+        (is (= ["conf"] (server-ids {"maven.user.conf" "conf"}))))
+      (testing "maven.user.settings takes precedence over maven.user.conf"
+        (is (= ["other"] (server-ids {"maven.user.settings" "other.xml"})))
+        (is (= ["other"] (server-ids {"maven.user.settings" "other.xml" "maven.user.conf" "conf"}))))
+      (testing "a missing file gives empty settings"
+        (is (= [] (server-ids {"maven.user.settings" "none.xml"})))
+        (is (= [] (server-ids {"maven.user.settings" "none.xml" "maven.user.conf" "conf"})))
+        (is (= [] (server-ids {"maven.user.conf" "none"})))))))
 
 (deftest local-repository-test
   (testing "localRepository in settings.xml is ignored"

@@ -10,7 +10,7 @@ licensed under the Apache License, Version 2.0; a copy is in
 `LICENSE-APACHE-2.0.txt` next to this file.
 
 - `version.clj`: a port of `GenericVersion` from maven-resolver-util
-  1.9.27, the version ordering tools.deps compares with. Its behaviour is
+  2.0.27, the version ordering tools.deps compares with. Its behaviour is
   checked against the cases of maven-resolver-util's `GenericVersionTest`,
   see `script/mvn_oracle/version_cases.clj`.
 - `cipher.clj`: the encrypted password format of plexus-cipher 2.0 and

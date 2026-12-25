@@ -75,6 +75,49 @@
         (is (thrown-with-msg? Exception #"no checksums available"
                               (download dir {})))))))
 
+(deftest long-checksum-file-test
+  (let [sha1 (hex-digest "SHA-1" "jar contents")
+        md5 (hex-digest "MD5" "jar contents")
+        wrong (str/join (repeat 40 "0"))
+        pad (fn [n s] (str s (str/join (repeat (- n (count s)) " "))))
+        outcome (fn [sidecars policy]
+                  (fs/with-temp-dir [dir {}]
+                    (binding [*err* (java.io.StringWriter.)]
+                      (try (download dir sidecars policy)
+                           (vec (filter #(fs/exists? (fs/file dir (str "out.jar" %))) [".sha1" ".md5"]))
+                           (catch Exception e
+                             (if (str/includes? (ex-message e) "no checksums available") :none-available :mismatch))))))]
+    (doseq [[description sidecars fail warn]
+            [["a sha1 file of 8192 characters verifies the file" {".sha1" (pad 8192 sha1)} [".sha1"] [".sha1"]]
+             ["a sha1 file with one line of 8193 characters is ignored" {".sha1" (pad 8193 sha1)} :none-available []]
+             ["a sha1 on the first line of a longer file verifies the file" {".sha1" (str sha1 "\n" (pad 9000 "y"))} [".sha1"] [".sha1"]]
+             ["a sha1 after 9000 blank lines is ignored" {".sha1" (str (str/join (repeat 9000 "\n")) sha1)} :none-available []]
+             ["md5 verifies the file if the sha1 file is too long" {".sha1" (pad 9000 sha1) ".md5" md5} [".md5"] [".md5"]]
+             ["md5 verifies the file if a wrong sha1 file is too long" {".sha1" (pad 9000 wrong) ".md5" md5} [".md5"] [".md5"]]]]
+      (testing description
+        (is (= fail (outcome sidecars :fail)))
+        (is (= warn (outcome sidecars :warn)))))))
+
+(deftest endless-checksum-file-test
+  (testing "a checksum request stops after 8193 characters of a 200 MB response"
+    (let [size 200000000
+          chunk (.getBytes (str/join (repeat 100000 "y")))]
+      (with-open [listener (java.net.ServerSocket. 0 1 (java.net.InetAddress/getLoopbackAddress))]
+        (let [sent (future
+                     (with-open [socket (.accept listener)]
+                       (let [out (.getOutputStream socket)]
+                         (.read (.getInputStream socket) (byte-array 8192))
+                         (.write out (.getBytes (str "HTTP/1.1 200 OK\r\nContent-Length: " size "\r\n\r\n")))
+                         (loop [n 0]
+                           (if (and (< n size)
+                                    (try (.write out chunk) true
+                                         (catch java.io.IOException _ false)))
+                             (recur (+ n (count chunk)))
+                             n)))))
+              text (http/fetch-checksum-text (str "http://127.0.0.1:" (.getLocalPort listener) "/b.jar.sha1") {})]
+          (is (= 8193 (count text)))
+          (is (< (deref sent 10000 size) size)))))))
+
 (deftest sidecar-test
   (let [sha1 (hex-digest "SHA-1" "jar contents")
         md5 (hex-digest "MD5" "jar contents")
@@ -185,20 +228,38 @@
     (testing "x-checksum-sha1 verifies the file without a request for b.jar.sha1"
       (is (= {:requests ["/b.jar"] :sidecars {".sha1" sha1} :err "Downloading: b.jar from \n"}
              (fetch-jar {"x-checksum-sha1" sha1} {} :fail))))
-    (testing "x-checksum-sha1 takes precedence over x-checksum-md5"
-      (is (= {".sha1" sha1} (:sidecars (fetch-jar {"x-checksum-md5" md5 "x-checksum-sha1" sha1} {} :fail)))))
+    (testing "x-checksum-sha1 and x-checksum-md5 write b.jar.sha1 and b.jar.md5"
+      (is (= {".sha1" sha1 ".md5" md5}
+             (:sidecars (fetch-jar {"x-checksum-md5" md5 "x-checksum-sha1" sha1} {} :fail)))))
+    (testing ":fail throws for a wrong x-checksum-md5 next to a correct x-checksum-sha1"
+      (is (thrown-with-msg? Exception #"expected 1{32} but is"
+                            (fetch-jar {"x-checksum-md5" (subs ones 8) "x-checksum-sha1" sha1} {} :fail))))
     (testing "x-checksum-md5 alone verifies the file and writes b.jar.md5"
       (is (= {:requests ["/b.jar"] :sidecars {".md5" md5}}
              (select-keys (fetch-jar {"x-checksum-md5" md5} {} :fail) [:requests :sidecars]))))
     (testing "x-goog-meta-checksum-sha1 verifies the file"
       (is (= {:requests ["/b.jar"] :sidecars {".sha1" sha1}}
              (select-keys (fetch-jar {"x-goog-meta-checksum-sha1" sha1} {} :fail) [:requests :sidecars]))))
+    (testing "x-amz-meta-checksum-sha1 and x-amz-meta-checksum-md5 verify the file"
+      (is (= {:requests ["/b.jar"] :sidecars {".sha1" sha1}}
+             (select-keys (fetch-jar {"x-amz-meta-checksum-sha1" sha1} {} :fail) [:requests :sidecars])))
+      (is (= {:requests ["/b.jar"] :sidecars {".md5" md5}}
+             (select-keys (fetch-jar {"x-amz-meta-checksum-md5" md5} {} :fail) [:requests :sidecars]))))
+    (testing ":fail throws for a wrong x-amz-meta-checksum-sha1 or x-amz-meta-checksum-md5"
+      (is (thrown-with-msg? Exception #"expected 1{40} but is"
+                            (fetch-jar {"x-amz-meta-checksum-sha1" ones} {"/b.jar.sha1" sha1} :fail)))
+      (is (thrown-with-msg? Exception #"expected 1{32} but is"
+                            (fetch-jar {"x-amz-meta-checksum-sha1" sha1 "x-amz-meta-checksum-md5" (subs ones 8)} {} :fail))))
+    (testing "x-checksum-sha1 and x-goog-meta-checksum-sha1 take precedence over x-amz-meta-checksum-sha1"
+      (doseq [header ["x-checksum-sha1" "x-goog-meta-checksum-sha1"]]
+        (is (= {".sha1" sha1}
+               (:sidecars (fetch-jar {header sha1 "x-amz-meta-checksum-sha1" ones} {} :fail))))))
     (testing "an ETag with SHA1{...} verifies the file"
       (is (= {:requests ["/b.jar"] :sidecars {".sha1" sha1}}
              (select-keys (fetch-jar {"ETag" (str "\"{SHA1{" sha1 "}}\"")} {} :fail) [:requests :sidecars]))))
-    (testing "x-checksum-sha1 takes precedence over the ETag"
-      (is (= {".sha1" ones}
-             (:sidecars (fetch-jar {"ETag" (str "\"{SHA1{" sha1 "}}\"") "x-checksum-sha1" ones} {} :warn)))))
+    (testing "SHA1{...} in the ETag takes precedence over x-checksum-sha1"
+      (is (= {".sha1" sha1}
+             (:sidecars (fetch-jar {"ETag" (str "\"{SHA1{" sha1 "}}\"") "x-checksum-sha1" ones} {} :fail)))))
     (testing ":warn downloads twice for a wrong x-checksum-sha1 and never requests b.jar.sha1"
       (is (= {:requests ["/b.jar" "/b.jar"] :sidecars {".sha1" ones}}
              (select-keys (fetch-jar {"x-checksum-sha1" ones} {"/b.jar.sha1" sha1} :warn) [:requests :sidecars]))))

@@ -39,6 +39,49 @@
 
 (def ^:private local-repo (str (fs/file tmp "m2")))
 
+(deftest duplicate-dependency-test
+  (let [text (pom "<groupId>example</groupId><artifactId>duplicate</artifactId><version>1</version><dependencies>"
+                  "<dependency><groupId>example</groupId><artifactId>managed</artifactId><version>1.0.0</version></dependency>"
+                  "<dependency><groupId>example</groupId><artifactId>managed</artifactId><version>1.0.0</version></dependency>"
+                  "</dependencies>")
+        dir (fs/file tmp "duplicate")
+        jar (fs/file tmp "duplicate.jar")]
+    (fs/create-dirs (fs/file dir "META-INF"))
+    (spit (fs/file dir "pom.xml") text)
+    (spit (fs/file dir "META-INF" "pom.xml") text)
+    (fs/zip jar [(fs/file dir "META-INF")] {:root (str dir)})
+    (doseq [root [dir jar]]
+      (testing (str "a :local/root of " (fs/file-name root) " with a duplicate dependency fails")
+        (is (thrown-with-msg? Exception #"must be unique but found duplicate example:managed:jar"
+                              (deps/add-deps {:deps {'example/duplicate {:local/root (str root)}}
+                                              :mvn/repos repos
+                                              :mvn/local-repo local-repo
+                                              :deps-resolver :bb}
+                                             {:force true})))))))
+
+(deftest invalid-pom-message-test
+  (let [duplicate (apply str "<dependencies>" (concat (repeat 2 "<dependency><groupId>g</groupId><artifactId>a</artifactId><version>1</version></dependency>") ["</dependencies>"]))
+        dir (fs/file tmp "invalid-message")
+        child (fs/file dir "child")
+        message (fn [root]
+                  (try (deps/add-deps {:deps {'example/invalid {:local/root (str root)}} :mvn/repos repos :mvn/local-repo local-repo :deps-resolver :bb}
+                                      {:force true})
+                       nil
+                       (catch Exception e (ex-message e))))
+        problem "'dependencies.dependency' must be unique but found duplicate g:a:jar."
+        file #(str (fs/canonicalize (fs/file % "pom.xml")))]
+    (fs/create-dirs child)
+    (spit (fs/file dir "pom.xml") (pom "<groupId>example</groupId><artifactId>invalid</artifactId><version>1</version><packaging>pom</packaging>" duplicate))
+    (spit (fs/file child "pom.xml") (pom "<parent><groupId>example</groupId><artifactId>invalid</artifactId><version>1</version></parent><artifactId>child</artifactId>"))
+    (testing "the message names the coordinates and file of the POM"
+      (is (= (str "Error in POM example:invalid:1 (" (file dir) "): " problem) (message dir))))
+    (testing "the message names the file of the parent on disk"
+      (is (= (str "Error in POM example:child:1 (" (file child) "): Error in parent POM " (file dir) ": " problem) (message child))))
+    (testing "the message names the file of a POM and a parent on disk that do not parse"
+      (spit (fs/file dir "pom.xml") "<project>")
+      (is (str/starts-with? (message dir) (str "Error in POM " (file dir) ": ")))
+      (is (str/starts-with? (message child) (str "Error in POM example:child:1 (" (file child) "): Error in parent POM " (file dir) ": "))))))
+
 (deftest grandparent-on-disk-test
   (testing "each parent's relativePath resolves from the directory of the POM that declares it"
     (let [dir (fs/file tmp "grandparent")
@@ -164,7 +207,8 @@
       (spit (fs/file child "pom.xml")
             (pom "<parent><groupId>example</groupId><artifactId>constant-parent</artifactId><version>[1,3)</version></parent>"
                  "<artifactId>constant-child</artifactId>"))
-      (is (= (str "Version must be a constant @ example:constant-child, " (fs/canonicalize (fs/file child "pom.xml")))
+      (is (= (str "Error in POM example:constant-child:[1,3) (" (fs/canonicalize (fs/file child "pom.xml")) "): "
+                  "Version must be a constant @ example:constant-child, " (fs/canonicalize (fs/file child "pom.xml")))
              (try (deps/add-deps {:deps {'example/constant-child {:local/root (str child)}}
                                   :mvn/repos repos
                                   :mvn/local-repo local-repo

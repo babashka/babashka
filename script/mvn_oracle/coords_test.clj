@@ -51,6 +51,18 @@
       (is (= "clj-kondo/clj-kondo/2025.10.24-SNAPSHOT/clj-kondo-2025.10.24-SNAPSHOT.jar"
              (coords/local-relative-path a))))))
 
+(deftest validate-test
+  (doseq [version [".." "../1" "1/2" "1\\2" "1:2"]]
+    (testing (str "version " version " is invalid")
+      (is (thrown-with-msg? Exception #"^Invalid version: must not contain"
+                            (coords/validate! {:group "g" :artifact "a" :version version :extension "jar"})))))
+  (doseq [group ["a..b" ".a" "a."]]
+    (testing (str "groupId " group " is invalid")
+      (is (thrown-with-msg? Exception #"^Invalid groupId: must not contain empty segments"
+                            (coords/validate! {:group group :artifact "a" :version "1" :extension "jar"})))))
+  (testing "1..2 is a valid version"
+    (is (nil? (coords/validate! {:group "a.b" :artifact "a" :version "1..2" :extension "jar"})))))
+
 (deftest version-range-test
   (is (coords/version-range? "[2.4,2.5)"))
   (is (coords/version-range? "(,1.0]"))

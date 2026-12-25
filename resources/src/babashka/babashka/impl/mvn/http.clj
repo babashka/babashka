@@ -3,6 +3,7 @@
   {:no-doc true}
   (:require [babashka.fs :as fs]
             [babashka.http-client :as http]
+            [babashka.http-client.interceptors :as interceptors]
             [clojure.java.io :as io]
             [clojure.string :as str])
   (:import [java.net InetSocketAddress Proxy Socket URI URL]
@@ -16,16 +17,17 @@
     (print (str (str/join " " xs) "\n"))
     (flush)))
 
-(def ^:private proxy-clients (atom {}))
+(def ^:private clients (atom {}))
 
 (defn- client-for
-  "Returns an http client that goes through proxy, one per proxy for the process.
-  With credentials the client does not follow redirects."
-  [{:keys [host port username password] :as proxy}]
-  (or (get @proxy-clients proxy)
-      (let [client (http/client {:proxy {:host host :port port}
-                                 :follow-redirects (if (and username password) :never :normal)})]
-        (swap! proxy-clients assoc proxy client)
+  "Returns an http client that goes through proxy, or connects directly if proxy is nil.
+  The client does not follow redirects.
+  Returns the same client for the same proxy."
+  [{:keys [host port] :as proxy}]
+  (or (get @clients proxy)
+      (let [client (http/client (assoc (if proxy {:proxy {:host host :port port}} http/default-client-opts)
+                                       :follow-redirects :never))]
+        (swap! clients assoc proxy client)
         client)))
 
 (defn- basic-auth-header [user password]
@@ -112,29 +114,16 @@
           (get (swap! tunnels #(merge {proxy tunnel} %)) proxy)))))
 
 ;; The bundled tools.deps; script/vendor_bundled_sources.clj keeps it current.
-(def ^:private tools-deps-version "0.33.1655")
+(def ^:private tools-deps-version "0.33.1664")
 
 (defn- user-agent
-  "Returns the aether.connector.userAgent system property, or
-  babashka/<version> tools.deps/<version> by default."
+  "Returns the user agent from the system property aether.transport.http.userAgent or
+  aether.connector.userAgent, or babashka/<version> tools.deps/<version> by default."
   []
-  (or (System/getProperty "aether.connector.userAgent")
+  (or (System/getProperty "aether.transport.http.userAgent")
+      (System/getProperty "aether.connector.userAgent")
       (str "babashka/" (or (System/getProperty "babashka.version") "unknown")
            " tools.deps/" tools-deps-version)))
-
-(defn- request-opts
-  "Returns request options for a repository's :auth, :proxy and :headers."
-  [{:keys [auth headers] {:keys [username password] :as proxy} :proxy}]
-  (cond-> {:as :stream
-           :throw false
-           :follow-redirects :normal
-           :timeout 120000
-           :headers (merge (when-not (some #(.equalsIgnoreCase "User-Agent" ^String %) (keys headers))
-                             {"User-Agent" (user-agent)})
-                           headers)}
-    auth (assoc :basic-auth auth)
-    proxy (assoc :client (client-for proxy) :tunnel (tunnel-for proxy))
-    (and username password) (assoc :proxy-authorization (basic-auth-header username password))))
 
 (defn- root-message
   "Returns the message of the innermost cause, or nil."
@@ -152,20 +141,42 @@
   [key repo-id default]
   (or (some parse-long (config-values key repo-id)) default))
 
+(defn- origin-scoped-headers?
+  "Returns true if the configured headers of repo-id are sent only to the origin of the repository.
+  Reads the system property aether.transport.http.originScopedHeaders, overridable per repository with a .<repo-id> suffix."
+  [repo-id]
+  (Boolean/parseBoolean (or (first (config-values "aether.transport.http.originScopedHeaders" repo-id)) "true")))
+
+(defn- request-opts
+  "Returns request options for a repository's :repo-id, :auth, :proxy and :headers."
+  [{:keys [repo-id auth headers] {:keys [username password] :as proxy} :proxy}]
+  (cond-> {:as :stream
+           :throw false
+           :timeout 120000
+           :client (client-for proxy)
+           :decompress-body false
+           :scoped-headers (origin-scoped-headers? repo-id)
+           :headers (merge (when-not (some #(.equalsIgnoreCase "User-Agent" ^String %) (keys headers))
+                             {"User-Agent" (user-agent)})
+                           headers)}
+    auth (assoc :basic-auth auth)
+    (and username password) (assoc :tunnel (tunnel-for proxy)
+                                   :proxy-authorization (basic-auth-header username password))))
+
 (defn- retry-config
   "Returns the :count, :interval, :interval-max and :codes of the retries for repo-id.
-  Reads the aether.connector.http.retryHandler system properties, each overridable per repository with a .<repo-id> suffix.
+  Reads the aether.transport.http.retryHandler system properties, each overridable per repository with a .<repo-id> suffix.
   Throws IllegalArgumentException for a negative number or a code that is not an integer."
   [repo-id]
-  (let [prefix "aether.connector.http.retryHandler."
+  (let [prefix "aether.transport.http.retryHandler."
         cnt (config-long (str prefix "count") repo-id 3)
         interval (config-long (str prefix "interval") repo-id 5000)
         interval-max (config-long (str prefix "intervalMax") repo-id 300000)
         codes-key (str prefix "serviceUnavailable")
-        codes (or (first (config-values codes-key repo-id)) "429,503")]
-    (doseq [[n v] [["retryCount" cnt] ["retryInterval" interval] ["retryIntervalMax" interval-max]]]
+        codes (or (first (config-values codes-key repo-id)) "429,502,503,504")]
+    (doseq [[n v] [["count" cnt] ["interval" interval] ["intervalMax" interval-max]]]
       (when (neg? v)
-        (throw (IllegalArgumentException. (str n " must be >= 0")))))
+        (throw (IllegalArgumentException. (str prefix n " value must be >= 0")))))
     {:count cnt
      :interval interval
      :interval-max interval-max
@@ -198,17 +209,16 @@
           http-date-patterns)))
 
 (defn- retry-wait
-  "Returns the milliseconds to wait before attempt n+1 of a request, or nil if the wait exceeds :interval-max.
+  "Returns the milliseconds to wait before attempt n+1 of a request, at most :interval-max.
   retry-after is the Retry-After header in seconds or as an HTTP date, or nil if absent.
   Without a readable retry-after the wait is n times :interval."
   [retry-after n {:keys [interval interval-max]}]
-  (let [wait (or (when retry-after
+  (min interval-max
+       (or (when retry-after
                    (if (str/includes? retry-after ":")
                      (some-> (parse-http-date retry-after) (- (System/currentTimeMillis)) (max 0))
                      (some-> (parse-long retry-after) (* 1000))))
-                 (* n interval))]
-    (when (<= wait interval-max)
-      wait)))
+                 (* n interval))))
 
 ;; HttpTimeoutException is the JDK client's counterpart of a socket timeout.
 (def ^:private final-failures
@@ -222,10 +232,10 @@
        (not-any? #(contains? final-failures (.getName ^Class %)) (cons (class e) (supers (class e))))))
 
 (defn- tunnel-request
-  "Sends a request for an https URL through :tunnel without following redirects.
+  "Sends a GET request for an https URL through :tunnel without following redirects.
   Returns a map with :status, :headers and :body.
   Returns the response of the proxy with its host and port as :proxy if it refuses the tunnel."
-  [{:keys [method uri headers basic-auth as timeout tunnel]}]
+  [{:keys [uri headers basic-auth timeout tunnel]}]
   (let [^HttpsURLConnection conn (.openConnection (URL. uri) Proxy/NO_PROXY)]
     (doto conn
       (.setSSLSocketFactory tunnel)
@@ -233,7 +243,6 @@
       (.setUseCaches false)
       (.setConnectTimeout timeout)
       (.setReadTimeout timeout)
-      (.setRequestMethod (str/upper-case (name method)))
       (.setRequestProperty "Accept" "*/*"))
     (when-let [[user pass] basic-auth]
       (.setRequestProperty conn "Authorization"
@@ -249,9 +258,7 @@
                                 (when k
                                   [(str/lower-case k) (if (= 1 (count vs)) (first vs) (vec vs))])))
                         (.getHeaderFields conn))
-         :body (if (= :string as)
-                 (if body (with-open [in body] (slurp in)) "")
-                 body)})
+         :body body})
       (catch Exception e
         (or (some (comp ::refusal ex-data) (take-while some? (iterate ex-cause e)))
             (throw e))))))
@@ -259,39 +266,58 @@
 (defn- scheme [^URI uri]
   (some-> (.getScheme uri) str/lower-case))
 
+(defn- origin
+  "Returns the scheme, host and port of uri."
+  [^URI uri]
+  (let [port (.getPort uri)]
+    [(scheme uri)
+     (some-> (.getHost uri) str/lower-case)
+     (if (neg? port) (case (scheme uri) "https" 443 "http" 80 port) port)]))
+
+(defn- same-origin?
+  "Returns true if a and b have the same scheme, host and port.
+  Returns false if the host of a or b is nil."
+  [^URI a ^URI b]
+  (boolean (and (.getHost a) (.getHost b) (= (origin a) (origin b)))))
+
 (defn- redirect
   "Returns the request that follows response, or nil if response is not a redirect or redirects from https to http.
-  A request to another origin has no Authorization or Cookie header."
-  [{:keys [uri] :as request} {:keys [status headers]}]
-  (when-let [location (and (#{301 302 303 307 308} status) (get headers "location"))]
+  Uses the first Location header.
+  request is the first request and uri is the URL that sent response.
+  Drops :basic-auth from a request to another origin than the first one.
+  Drops the configured headers as well if :scoped-headers is true."
+  [{:keys [scoped-headers] :as request} uri {:keys [status headers]}]
+  (when-let [location (and (#{301 302 303 307 308} status) (first (flatten [(get headers "location")])))]
     (let [from (URI. uri)
-          to (.resolve from (str location))
-          origin (juxt scheme #(.getRawAuthority ^URI %))]
+          to (.resolve from ^String location)]
       (when (or (= (scheme from) (scheme to)) (= "https" (scheme to)))
         (cond-> (assoc request :uri (str to))
-          (not= (origin from) (origin to))
+          (not (same-origin? (URI. (:uri request)) to))
           (-> (dissoc :basic-auth)
-              (update :headers #(into {} (remove (fn [[k _]] (#{"authorization" "cookie"} (str/lower-case (name k))))) %))))))))
+              (cond-> scoped-headers (assoc :headers {"User-Agent" (user-agent)}))))))))
 
 (def ^:private max-redirects 4)
 
+(defn- close-body [{:keys [body]}]
+  (when (instance? java.io.Closeable body)
+    (.close ^java.io.Closeable body)))
+
 (defn- send-once
   "Sends request and follows redirects."
-  [{:keys [tunnel proxy-authorization] :as request}]
-  (if-not tunnel
-    (http/request request)
-    (loop [request request
-           redirects 0]
-      (let [response (if (= "https" (scheme (URI. (:uri request))))
-                       (tunnel-request request)
-                       (http/request (-> (dissoc request :tunnel :proxy-authorization)
-                                         (assoc-in [:headers "Proxy-Authorization"] proxy-authorization))))
-            next-request (when (< redirects max-redirects) (redirect request response))]
-        (if next-request
-          (do (when (instance? java.io.Closeable (:body response))
-                (.close ^java.io.Closeable (:body response)))
-              (recur next-request (inc redirects)))
-          response)))))
+  [{:keys [tunnel proxy-authorization] :as first-request}]
+  (loop [request first-request
+         redirects 0]
+    (let [response (if (and tunnel (= "https" (scheme (URI. (:uri request)))))
+                     (tunnel-request request)
+                     (http/request (cond-> (dissoc request :tunnel :proxy-authorization)
+                                     proxy-authorization
+                                     (assoc-in [:headers "Proxy-Authorization"] proxy-authorization))))
+          next-request (when (< redirects max-redirects)
+                         (redirect first-request (:uri request) response))]
+      (if next-request
+        (do (close-body response)
+            (recur next-request (inc redirects)))
+        response))))
 
 ;; The JDK client retries once by itself if a connection closes before any response byte.
 (defn- send-request
@@ -313,12 +339,11 @@
   [request repo-id]
   (let [{cnt :count codes :codes :as config} (retry-config repo-id)]
     (loop [n 1]
-      (let [{:keys [status headers body] :as response} (send-request request cnt)
+      (let [{:keys [status headers] :as response} (send-request request cnt)
             wait (when (and (<= n cnt) (contains? codes status))
                    (retry-wait (get headers "retry-after") n config))]
         (if wait
-          (do (when (instance? java.io.Closeable body)
-                (.close ^java.io.Closeable body))
+          (do (close-body response)
               (when (pos? wait)
                 (Thread/sleep (long wait)))
               (recur (inc n)))
@@ -328,9 +353,11 @@
   "A request with a transport failure reported as Aether reports it: what
   could not be transferred, from which repository, and why. An unresolved
   host has no message of its own, so the host stands in."
-  [method url {:keys [repo-id repo-url label] :as opts}]
+  [url {:keys [repo-id repo-url label] :as opts}]
   (try
-    (send-with-retries (assoc opts :method method :uri url) repo-id)
+    (let [response (send-with-retries (assoc opts :uri url) repo-id)]
+      (cond-> (dissoc response :request)
+        (= 200 (:status response)) ((:response interceptors/decompress-body))))
     (catch Exception e
       (let [base (if (and label (str/ends-with? url label))
                    (subs url 0 (- (count url) (count label)))
@@ -355,35 +382,44 @@
   (ex-info (str "HTTP " status " for " url (when proxy (str " from proxy " proxy)))
            {:url url :status status}))
 
-(defn fetch
-  "Returns the contents of url as a string, or nil when the file is absent."
+(def ^:private max-checksum-chars 8192)
+
+(defn- read-checksum-text
+  "Returns the first characters of in, at most one more than max-checksum-chars."
+  [in]
+  (with-open [r (io/reader in)]
+    (let [size (inc max-checksum-chars)
+          buf (char-array size)]
+      (loop [off 0]
+        (let [n (if (< off size) (.read r buf off (- size off)) -1)]
+          (if (neg? n)
+            (String. buf 0 off)
+            (recur (+ off n))))))))
+
+(defn- fetch
+  "Requests url and returns the result of calling on-ok with the response, or nil if the file is absent.
+  Closes the response body."
+  [url opts on-ok]
+  (let [{:keys [status] :as response} (request! url (merge (request-opts opts) (select-keys opts [:repo-id :repo-url :label])))]
+    (try
+      (cond
+        (= 200 status) (on-ok response)
+        (#{404 410} status) nil
+        :else (throw (status-error url response)))
+      (finally (close-body response)))))
+
+(defn fetch-checksum-text
+  "Returns the contents of the checksum file at url as a string, or nil if the file is absent.
+  Reads at most 8193 characters."
   [url opts]
   (if (file-url? url)
     (let [f (file-url->path url)]
-      (when (fs/exists? f) (slurp f)))
-    (let [{:keys [status body] :as response} (request! :get url (assoc (request-opts opts) :as :string
-                                                          :repo-id (:repo-id opts) :repo-url (:repo-url opts) :label (:label opts)))]
-      (cond
-        (= 200 status) body
-        (#{404 410} status) nil
-        :else (throw (status-error url response))))))
-
-(defn exists?
-  "Whether url exists, checked with a HEAD request like Aether's existence
-  check, or on disk for a file: URL."
-  [url opts]
-  (if (file-url? url)
-    (fs/exists? (file-url->path url))
-    (let [{:keys [status] :as response} (request! :head url (assoc (request-opts opts) :as :string
-                                                      :repo-id (:repo-id opts) :repo-url (:repo-url opts) :label (:label opts)))]
-      (cond
-        (= 200 status) true
-        (#{404 410} status) false
-        :else (throw (status-error url response))))))
+      (when (fs/exists? f) (read-checksum-text (fs/file f))))
+    (fetch url opts (comp read-checksum-text :body))))
 
 (defn- included-checksums
   "Returns the checksums in the response headers of a file as [extension algorithm checksum] vectors, sha1 first.
-  The x-checksum-sha1 and x-checksum-md5 headers take precedence over x-goog-meta-checksum-sha1 and x-goog-meta-checksum-md5, which take precedence over SHA1{...} in the ETag."
+  Reads SHA1{...} in the ETag, and the headers x-checksum-, x-goog-meta-checksum- and x-amz-meta-checksum- followed by sha1 or md5, in that order of precedence."
   [headers]
   (let [named (fn [prefix]
                 (not-empty (into []
@@ -391,36 +427,30 @@
                                          (when-let [value (get headers (str prefix suffix))]
                                            [ext algorithm value])))
                                  [[".sha1" "SHA-1" "sha1"] [".md5" "MD5" "md5"]])))]
-    (or (named "x-checksum-")
-        (named "x-goog-meta-checksum-")
-        (when-let [etag (get headers "etag")]
+    (or (when-let [etag (get headers "etag")]
           (let [start (str/index-of etag "SHA1{")
                 end (when start (str/index-of etag "}" (+ start 5)))]
             (when end
-              [[".sha1" "SHA-1" (subs etag (+ start 5) end)]]))))))
+              [[".sha1" "SHA-1" (subs etag (+ start 5) end)]])))
+        (named "x-checksum-")
+        (named "x-goog-meta-checksum-")
+        (named "x-amz-meta-checksum-"))))
 
 (defn- fetch-to-file
   "Writes the contents of url to dest and prints the download on stderr.
   Returns a map with the :included checksums of the response, or nil if the file is absent."
-  [url dest {:keys [repo-id repo-url label] :as opts}]
+  [url dest {:keys [repo-id label] :as opts}]
   (if (file-url? url)
     (let [f (file-url->path url)]
       (when (fs/exists? f)
         (printerrln "Downloading:" label "from" repo-id)
         (fs/copy f dest {:replace-existing true})
         {}))
-    (let [{:keys [status body headers] :as response} (request! :get url (assoc (request-opts opts) :repo-id repo-id :repo-url repo-url :label label))]
-      ;; Close the response body for every status.
-      (try
-        (cond
-          (= 200 status) (do (printerrln "Downloading:" label "from" repo-id)
-                             (io/copy body (io/file dest))
-                             {:included (included-checksums headers)})
-          (#{404 410} status) nil
-          :else (throw (status-error url response)))
-        (finally
-          (when (instance? java.io.Closeable body)
-            (.close ^java.io.Closeable body)))))))
+    (fetch url opts
+           (fn [{:keys [body headers]}]
+             (printerrln "Downloading:" label "from" repo-id)
+             (io/copy body (io/file dest))
+             {:included (included-checksums headers)}))))
 
 (defn- hex [^bytes bs]
   (apply str (map #(format "%02x" (bit-and % 0xff)) bs)))
@@ -437,49 +467,59 @@
     (hex (.digest md))))
 
 (defn- parse-checksum
-  "The checksum in a sidecar file, read the way ChecksumUtils reads it:
-  the first non-blank line, the last word of a \"name = sum\" line and
-  the first word of any other."
+  "Returns the checksum in the text of a checksum file, or nil if its first non-blank line does not end within 8192 characters.
+  Reads the last word of a \"name = sum\" line and the first word of any other."
   [text]
-  (let [line (or (some #(let [l (str/trim %)] (when (seq l) l)) (str/split-lines text)) "")]
-    (if (re-matches #".+= [0-9A-Fa-f]+" line)
-      (subs line (inc (str/last-index-of line " ")))
-      (if-let [i (str/index-of line " ")]
-        (subs line 0 i)
-        line))))
+  (let [long? (> (count text) max-checksum-chars)
+        lines (cond-> (str/split (subs text 0 (min (count text) max-checksum-chars)) #"[\r\n]" -1)
+                long? pop)
+        line (or (some #(not-empty (str/trim %)) lines)
+                 (when-not long? ""))]
+    (when line
+      (if (re-matches #".+= [0-9A-Fa-f]+" line)
+        (subs line (inc (str/last-index-of line " ")))
+        (if-let [i (str/index-of line " ")]
+          (subs line 0 i)
+          line)))))
 
 (defn- remote-checksum
   "Returns [extension algorithm checksum] of the sha1 published next to url, or of the md5 if no sha1 is published.
   Returns nil if neither is published.
-  Treats a failed request as not published."
+  Treats a failed request or an unreadable checksum file as not published."
   [url opts]
   (some (fn [[ext algorithm]]
-          (when-let [text (try (fetch (str url ext) opts)
-                               (catch Exception _ nil))]
-            [ext algorithm (parse-checksum text)]))
+          (when-let [checksum (some-> (try (fetch-checksum-text (str url ext) opts)
+                                           (catch Exception _ nil))
+                                      parse-checksum)]
+            [ext algorithm checksum]))
         [[".sha1" "SHA-1"] [".md5" "MD5"]]))
 
 (defn- verify
-  "Checks a downloaded file against the first included checksum, or against the checksum published next to url if included is empty.
+  "Checks a downloaded file against every included checksum, or against the checksum published next to url if included is empty.
   Returns nil under the :ignore policy.
-  Returns a map with :ext and :checksum of the published checksum, if any.
+  Returns a map with the published :checksums by file extension.
   The map has :message and :data if the file fails the check, and :retry true for a checksum mismatch."
   [url file included {:keys [checksum label] :or {checksum :warn} :as opts}]
   (when-not (= :ignore checksum)
-    (let [[ext algorithm expected] (or (first included) (remote-checksum url opts))
-          actual (when expected (digest algorithm file))]
+    (let [published (or (seq included) (some-> (remote-checksum url opts) vector))
+          checksums (into {} (map (fn [[ext _ checksum]] [ext checksum])) published)
+          mismatch (some (fn [[_ algorithm expected]]
+                           (let [actual (digest algorithm file)]
+                             (when-not (.equalsIgnoreCase ^String expected actual)
+                               {:url url :expected expected :actual actual})))
+                         published)]
       (cond
-        (nil? expected)
+        (empty? published)
         {:message (str "Checksum validation failed for " label ", no checksums available")
          :data {:url url}}
 
-        (not (.equalsIgnoreCase ^String expected actual))
-        {:ext ext :checksum expected :retry true
-         :message (str "Checksum validation failed for " label ", expected " expected " but is " actual)
-         :data {:url url :expected expected :actual actual}}
+        mismatch
+        {:checksums checksums :retry true
+         :message (str "Checksum validation failed for " label ", expected " (:expected mismatch) " but is " (:actual mismatch))
+         :data mismatch}
 
         :else
-        {:ext ext :checksum expected}))))
+        {:checksums checksums}))))
 
 (defn temp-file
   "Returns a path next to file named file.<random>.tmp."
@@ -520,7 +560,7 @@
 
 (defn download!
   "Downloads url to dest atomically and verifies the checksum using opts.
-  Writes the published checksum of an accepted file next to dest, as dest.sha1 or dest.md5.
+  Writes the published checksums of an accepted file next to dest, as dest.sha1 and dest.md5.
   Returns dest, or nil when the file is absent.
   opts: :auth [user pass], :proxy, :headers, :checksum :warn/:fail/:ignore, :repo-id,
   :repo-url and :label for messages."
@@ -529,9 +569,9 @@
         tmp (temp-file dest)]
     (fs/create-dirs (fs/parent dest))
     (try
-      (when-let [{:keys [ext checksum]} (fetch-verified url tmp opts)]
+      (when-let [{:keys [checksums]} (fetch-verified url tmp opts)]
         (move-into-place! tmp dest)
-        (when checksum
+        (doseq [[ext checksum] checksums]
           (let [sidecar (str dest ext)
                 tmp (temp-file sidecar)]
             (spit tmp checksum)

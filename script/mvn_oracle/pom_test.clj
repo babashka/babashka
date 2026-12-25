@@ -242,6 +242,42 @@
       (is (= "1.4.0" (:version (dep (pom/effective-model (pom/parse (child "local")) (assoc ctx :basedir "/checkout/local"))
                                     "medley" "medley")))))))
 
+(deftest strict-test
+  (let [duplicate (str "<dependencies>"
+                       "<dependency><groupId>medley</groupId><artifactId>medley</artifactId><version>1.3.0</version></dependency>"
+                       "<dependency><groupId>medley</groupId><artifactId>medley</artifactId><version>1.4.0</version></dependency>"
+                       "</dependencies>")
+        parent (pom "<groupId>org.example</groupId><artifactId>duplicate-parent</artifactId><version>1</version><packaging>pom</packaging>" duplicate)
+        child (pom "<parent><groupId>org.example</groupId><artifactId>duplicate-parent</artifactId><version>1</version></parent>"
+                   "<artifactId>duplicate-child</artifactId>")
+        medley #(:version (dep % "medley" "medley"))]
+    (testing "parse accepts a duplicate dependency without :strict"
+      (is (= "1.4.0" (medley (pom/parse parent)))))
+    (testing "parse with :strict names the duplicate dependency"
+      (is (thrown-with-msg? clojure.lang.ExceptionInfo #"'dependencies.dependency' must be unique but found duplicate medley:medley:jar"
+                            (pom/parse parent :strict true))))
+    (doseq [[path c] [["g:par:1" ":"] ["../a*b" "*"] ["a|b" "|"] ["a?b:c" ":"]]
+            :let [text (pom "<parent><groupId>org.example</groupId><artifactId>p</artifactId><version>1</version><relativePath>" path "</relativePath></parent><artifactId>c</artifactId>")]]
+      (testing (str "parse with :strict rejects relativePath " path)
+        (is (= (str "'parent.relativePath' must not contain any of these characters :\"<>|?* but found " c)
+               (try (pom/parse text :strict true) nil (catch clojure.lang.ExceptionInfo e (ex-message e)))))
+        (is (= path (:relative-path (:parent (pom/parse text)))))))
+    (testing "parse with :strict accepts relativePath ../a/b and ..\\a"
+      (doseq [path ["../a/b" "..\\a"]]
+        (is (= path (:relative-path (:parent (pom/parse (pom "<parent><relativePath>" path "</relativePath></parent>") :strict true)))))))
+    (testing "a parent from a repository can declare a duplicate dependency"
+      (is (= "1.4.0" (medley (pom/effective-model (pom/parse child :strict true)
+                                                  {:read-pom (constantly parent) :basedir "/checkout" :cache (atom {})})))))
+    (testing "a parent on disk cannot declare a duplicate dependency"
+      (is (thrown-with-msg? clojure.lang.ExceptionInfo #"must be unique"
+                            (pom/effective-model (pom/parse child :strict true)
+                                                 {:read-pom (constantly {:text parent :basedir "/checkout"})
+                                                  :basedir "/checkout/child" :cache (atom {})}))))
+    (testing "a POM from a repository can have version 1SNAPSHOT"
+      (is (= "1SNAPSHOT" (:version (pom/effective-model
+                                    (pom/parse (pom "<groupId>org.example</groupId><artifactId>a</artifactId><version>1SNAPSHOT</version>"))
+                                    (assoc (ctx) :external true))))))))
+
 (deftest parent-version-range-test
   (let [poms {["org.example" "ranged-parent" "2.0"]
               (pom "<groupId>org.example</groupId><artifactId>ranged-parent</artifactId><version>2.0</version><packaging>pom</packaging>")}

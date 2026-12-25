@@ -12,8 +12,24 @@
             [clojure.tools.deps.util.session :as session])
   (:import [java.security MessageDigest]))
 
+(defn- check-tokens!
+  "Throws if a version in root is .. or contains a slash, backslash, colon or control character."
+  [root]
+  (let [versioning (x/child root "versioning")
+        snapshot (x/child versioning "snapshot")]
+    (doseq [token (concat [(x/child-text root "version")
+                           (x/child-text versioning "latest")
+                           (x/child-text versioning "release")
+                           (x/child-text snapshot "timestamp")]
+                          (map x/text (some-> (x/child versioning "versions") (x/children "version")))
+                          (map #(x/child-text % "value")
+                               (some-> (x/child versioning "snapshotVersions") (x/children "snapshotVersion"))))]
+      (when (coords/invalid-component? token)
+        (throw (ex-info (str "Metadata contains an invalid version token: '" token "'") {:token token}))))))
+
 (defn- parse-artifact-metadata [s]
   (let [root (x/parse s)
+        _ (check-tokens! root)
         versioning (x/child root "versioning")]
     {:latest (x/child-text versioning "latest")
      :release (x/child-text versioning "release")
@@ -26,6 +42,7 @@
   and :snapshot-versions with :classifier, :extension, :value and :updated."
   [s]
   (let [root (x/parse s)
+        _ (check-tokens! root)
         versioning (x/child root "versioning")
         snapshot (x/child versioning "snapshot")]
     {:last-updated (x/child-text versioning "lastUpdated")
@@ -157,7 +174,7 @@
   If the repository reports missing metadata, deletes the cached copy and returns nil.
   Holds the lock of the cached copy, so no thread reads it while another writes it."
   [local-repo {:keys [id url display-url auth proxy headers] :as repo} rel policy local-updated]
-  (let [file (fs/file local-repo rel (str "maven-metadata-" id ".xml"))
+  (let [file (fs/file local-repo rel (str "maven-metadata-" (coords/path-segment id) ".xml"))
         cached #(when (fs/exists? file) (slurp file))]
     #_{:clj-kondo/ignore [:locking-suspicious-lock]}
     (locking (tracking/lock-for file)
@@ -198,7 +215,9 @@
     :never Integer/MAX_VALUE
     update))
 
-(defn merge-policy
+(def ^:private checksum-strictness {:ignore 0 :warn 1 :fail 2})
+
+(defn- merge-policy
   "Returns the merged policy of a and b.
   If one is disabled, the other applies.
   If both are enabled, the more frequent update policy and the more lenient checksum policy apply."
@@ -208,7 +227,31 @@
     (not (:enabled a)) b
     :else {:enabled true
            :update (min-key update-minutes (:update a) (:update b))
-           :checksum (min-key {:ignore 0 :warn 1 :fail 2} (:checksum a) (:checksum b))}))
+           :checksum (min-key checksum-strictness (:checksum a) (:checksum b))}))
+
+(defn merge-mirrored-policy
+  "Returns the merged policy of a and b, two repositories behind one mirror.
+  If one is disabled, the other applies.
+  If both are enabled, the more frequent update policy applies.
+  The checksum policy is at least as strict as the one of a.
+  If the system property aether.remoteRepositoryManager.rawRepositoryChecksumPolicyDowngrade is true, b can make it more lenient."
+  [a b]
+  (cond-> (merge-policy a b)
+    (not (Boolean/getBoolean "aether.remoteRepositoryManager.rawRepositoryChecksumPolicyDowngrade"))
+    (update :checksum #(max-key checksum-strictness % (:checksum a)))))
+
+(defn- release-or-snapshot-policy
+  "Returns the merged policy of releases and snapshots.
+  If both are enabled, the less frequent update policy and the stricter checksum policy apply.
+  If the system property aether.remoteRepositoryManager.natureMergeWeakestUpdatePolicy is true, the more frequent update policy applies.
+  If the system property aether.remoteRepositoryManager.natureMergeWeakestChecksumPolicy is true, the more lenient checksum policy applies."
+  [releases snapshots]
+  (let [both? (and (:enabled releases) (:enabled snapshots))]
+    (cond-> (merge-policy releases snapshots)
+      (and both? (not (Boolean/getBoolean "aether.remoteRepositoryManager.natureMergeWeakestUpdatePolicy")))
+      (assoc :update (max-key update-minutes (:update releases) (:update snapshots)))
+      (and both? (not (Boolean/getBoolean "aether.remoteRepositoryManager.natureMergeWeakestChecksumPolicy")))
+      (assoc :checksum (max-key checksum-strictness (:checksum releases) (:checksum snapshots))))))
 
 (defn- metadata-policy
   "Returns the policy of repo for metadata of nature, or nil if repo is disabled for nature.
@@ -217,7 +260,7 @@
   (let [policy (case nature
                  :release releases
                  :snapshot snapshots
-                 :release-or-snapshot (merge-policy releases snapshots))]
+                 :release-or-snapshot (release-or-snapshot-policy releases snapshots))]
     (when (:enabled policy)
       policy)))
 
@@ -228,6 +271,7 @@
   nature is :release-or-snapshot by default, or :release."
   ([local-repo repos artifact] (versions local-repo repos artifact :release-or-snapshot))
   ([local-repo repos artifact nature]
+   (coords/validate! artifact)
    (let [rel (coords/artifact-dir artifact)
          installed (let [f (fs/file local-repo rel "maven-metadata-local.xml")]
                      (when (fs/exists? f)
