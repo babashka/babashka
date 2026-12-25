@@ -5,6 +5,7 @@
 ;; Run: ./bb -cp resources/src/babashka script/mvn_oracle/pom_test.clj
 (ns pom-test
   (:require [babashka.impl.mvn.pom :as pom]
+            [clojure.string :as str]
             [clojure.test :as t :refer [deftest is testing]]))
 
 (defn- pom [& body]
@@ -146,6 +147,78 @@
       (is (= "1.4.0" (:version (dep model "medley" "medley"))))
       (is (false? (:optional (dep model "medley" "medley")))))))
 
+(deftest missing-version-test
+  (let [dependency (fn [& body]
+                     (str "<dependency><groupId>medley</groupId><artifactId>medley</artifactId>" (str/join body) "</dependency>"))
+        dependencies (fn [& ds] (str "<dependencies>" (str/join ds) "</dependencies>"))
+        management (fn [& ds] (str "<dependencyManagement>" (apply dependencies ds) "</dependencyManagement>"))
+        unversioned (dependencies (dependency))
+        coordinates "<groupId>org.example</groupId><artifactId>a</artifactId><version>1</version>"
+        error (fn [text]
+                (try (pom/effective-model (pom/parse text) {:read-pom (constantly (pom coordinates unversioned)) :cache (atom {})})
+                     nil
+                     (catch clojure.lang.ExceptionInfo e [(:type (ex-data e)) (ex-message e)])))
+        missing (fn [k] [::pom/invalid (str "'dependencies.dependency.version' for " k " is missing.")])]
+    (doseq [[label k & body] [["no version" "medley:medley:jar" unversioned]
+                              ["no version and scope test" "medley:medley:jar" (dependencies (dependency "<scope>test</scope>"))]
+                              ["no version and optional" "medley:medley:jar" (dependencies (dependency "<optional>true</optional>"))]
+                              ["no version, type zip and classifier c" "medley:medley:zip:c"
+                               (dependencies (dependency "<type>zip</type><classifier>c</classifier>"))]
+                              ["an empty property as version" "medley:medley:jar"
+                               "<properties><v></v></properties>" (dependencies (dependency "<version>${v}</version>"))]
+                              ["no version and a managed dependency without version" "medley:medley:jar"
+                               (management (dependency)) unversioned]]]
+      (testing (str "a dependency with " label " makes the POM invalid")
+        (is (= (missing k) (error (apply pom coordinates body))))))
+    (testing "a dependency without a version in the parent makes the child invalid"
+      (is (= (missing "medley:medley:jar")
+             (error (pom "<parent><groupId>org.example</groupId><artifactId>a</artifactId><version>1</version></parent><artifactId>b</artifactId>")))))
+    (testing "a dependency without a version in a BOM makes the importing POM invalid"
+      (is (= (missing "medley:medley:jar")
+             (error (pom coordinates (management "<dependency><groupId>org.example</groupId><artifactId>bom</artifactId><version>1</version><type>pom</type><scope>import</scope></dependency>"))))))
+    (testing "a managed dependency without a version is accepted"
+      (is (nil? (error (pom coordinates (management (dependency)))))))))
+
+(deftest duplicate-management-test
+  (let [dependency (fn [version] (str "<dependency><groupId>medley</groupId><artifactId>medley</artifactId>"
+                                      (when version (str "<version>" version "</version>")) "<scope>test</scope></dependency>"))
+        management (fn [& ds] (str "<dependencyManagement><dependencies>" (str/join ds) "</dependencies></dependencyManagement>"))
+        bom-import "<dependency><groupId>org.example</groupId><artifactId>bom</artifactId><version>1</version><type>pom</type><scope>import</scope></dependency>"
+        parent "<parent><groupId>org.example</groupId><artifactId>bom</artifactId><version>1</version></parent>"
+        coordinates "<groupId>org.example</groupId><artifactId>a</artifactId><version>1</version>"
+        unversioned (str "<dependencies>" (dependency nil) "</dependencies>")
+        ;; bom is the text of the BOM or parent
+        version (fn [bom & body]
+                  (try (:version (dep (pom/effective-model (pom/parse (apply pom body)) {:read-pom (constantly (pom coordinates bom)) :cache (atom {})})
+                                      "medley" "medley"))
+                       (catch clojure.lang.ExceptionInfo e (:type (ex-data e)))))]
+    (doseq [[versions own imported own-with-import] [[["1" nil] "1" "1" ::pom/invalid]
+                                                     [[nil "2"] "2" ::pom/invalid "2"]
+                                                     [["1" "2"] "1" "1" "2"]]
+            :let [managed (map dependency versions)
+                  duplicates (apply management managed)
+                  bom (management (dependency "5"))]]
+      (testing (str "a dependency managed with the versions " (pr-str versions) " has version")
+        (testing (str own " if the POM manages it")
+          (is (= own (version nil coordinates duplicates unversioned))))
+        (testing (str imported " if a BOM manages it")
+          (is (= imported (version duplicates coordinates (management bom-import) unversioned))))
+        (testing (str imported " if the parent manages it")
+          (is (= imported (version duplicates parent "<artifactId>a</artifactId>" unversioned))))
+        (testing (str own-with-import " if the POM manages it and imports a BOM")
+          (is (= own-with-import (version bom coordinates (apply management (concat managed [bom-import])) unversioned)))
+          (is (= own-with-import (version bom coordinates (apply management (cons bom-import managed)) unversioned)))
+          (is (= own-with-import (version nil coordinates (apply management (cons bom-import managed)) unversioned))))
+        (testing (str own-with-import " if the parent manages it and has a parent with dependencyManagement")
+          (let [poms {"parent" (pom "<parent><groupId>org.example</groupId><artifactId>grandparent</artifactId><version>1</version></parent><artifactId>parent</artifactId>"
+                                    duplicates)
+                      "grandparent" (pom "<groupId>org.example</groupId><artifactId>grandparent</artifactId><version>1</version>"
+                                         "<dependencyManagement><dependencies><dependency><groupId>g</groupId><artifactId>other</artifactId><version>1</version></dependency></dependencies></dependencyManagement>")}
+                child (pom "<parent><groupId>org.example</groupId><artifactId>parent</artifactId><version>1</version></parent><artifactId>a</artifactId>" unversioned)]
+            (is (= own-with-import
+                   (try (:version (dep (pom/effective-model (pom/parse child) {:read-pom (fn [gav _] (poms (:artifact gav))) :cache (atom {})}) "medley" "medley"))
+                        (catch clojure.lang.ExceptionInfo e (:type (ex-data e))))))))))))
+
 (deftest inherited-coordinates-cache-test
   (let [bom-parent (fn [v] (pom "<groupId>org.example</groupId><artifactId>bom-parent</artifactId><version>" v "</version><packaging>pom</packaging>"))
         bom (fn [v managed]
@@ -154,7 +227,7 @@
                    "<dependencyManagement><dependencies>" managed "</dependencies></dependencyManagement>"))
         poms {["org.example" "bom-parent" "1"] (bom-parent "1")
               ["org.example" "bom-parent" "2"] (bom-parent "2")
-              ["org.example" "inherited-bom" "1"] (bom "1" "")
+              ["org.example" "inherited-bom" "1"] (bom "1" "<dependency><groupId>medley</groupId><artifactId>medley</artifactId><version>1.3.0</version></dependency>")
               ["org.example" "inherited-bom" "2"] (bom "2" "<dependency><groupId>medley</groupId><artifactId>medley</artifactId><version>1.4.0</version></dependency>")}
         consumer (fn [v]
                    (pom "<groupId>org.example</groupId><artifactId>consumer-" v "</artifactId><version>1</version>"
@@ -174,7 +247,7 @@
                 (pom "<groupId>org.example</groupId><artifactId>revision-bom</artifactId><version>${revision}</version><packaging>pom</packaging>"
                      "<properties><revision>" v "</revision></properties>"
                      "<dependencyManagement><dependencies>" managed "</dependencies></dependencyManagement>"))
-          poms {["org.example" "revision-bom" "1"] (bom "1" "")
+          poms {["org.example" "revision-bom" "1"] (bom "1" "<dependency><groupId>medley</groupId><artifactId>medley</artifactId><version>1.3.0</version></dependency>")
                 ["org.example" "revision-bom" "2"] (bom "2" "<dependency><groupId>medley</groupId><artifactId>medley</artifactId><version>1.4.0</version></dependency>")}
           consumer (fn [v]
                      (pom "<groupId>org.example</groupId><artifactId>consumer-" v "</artifactId><version>1</version>"
@@ -228,7 +301,7 @@
     (let [parent (fn [managed]
                    (pom "<groupId>org.example</groupId><artifactId>shared-parent</artifactId><version>1</version><packaging>pom</packaging>"
                         "<dependencyManagement><dependencies>" managed "</dependencies></dependencyManagement>"))
-          repo-parent (parent "")
+          repo-parent (parent "<dependency><groupId>medley</groupId><artifactId>medley</artifactId><version>1.3.0</version></dependency>")
           disk-parent (parent "<dependency><groupId>medley</groupId><artifactId>medley</artifactId><version>1.4.0</version></dependency>")
           child (fn [artifact]
                   (pom "<parent><groupId>org.example</groupId><artifactId>shared-parent</artifactId><version>1</version></parent>"
