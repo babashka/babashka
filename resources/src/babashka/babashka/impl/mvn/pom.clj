@@ -474,11 +474,21 @@
       (update :type f) (update :classifier f) (update :scope f) (update :optional f)
       (update :exclusions #(mapv (fn [e] (-> e (update :group f) (update :artifact f))) %))))
 
-(defn- interpolate-model [model {:keys [basedir external]}]
-  (let [f (interpolator model basedir external)]
+(defn- interpolate-properties
+  "Interpolates the properties one at a time. A property reads the interpolated values of the ones before it."
+  [model {:keys [basedir external]}]
+  (reduce-kv (fn [model k v]
+               (cond-> model
+                 (some-> v (str/includes? "${"))
+                 (assoc-in [:properties k] ((interpolator model basedir external) v))))
+             model
+             (:properties model)))
+
+(defn- interpolate-model [model {:keys [basedir external] :as ctx}]
+  (let [model (interpolate-properties model ctx)
+        f (interpolator model basedir external)]
     (-> model
         (update :group f) (update :artifact f) (update :version f) (update :packaging f)
-        (update :properties #(into {} (map (fn [[k v]] [k (f v)])) %))
         (update :dependencies #(mapv (partial interpolate-dependency f) %))
         (update :dependency-management #(mapv (partial interpolate-dependency f) %))
         (update :repositories #(mapv (fn [r] (update r :url f)) %))
