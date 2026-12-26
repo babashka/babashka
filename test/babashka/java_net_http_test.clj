@@ -285,8 +285,9 @@
   [alias]
   (let [password (.toCharArray "changeit")
         entry-password (KeyStore$PasswordProtection. password)
-        all-keys (doto (KeyStore/getInstance "PKCS12")
-                   (.load (io/input-stream "test-resources/ssl/server.p12") password))
+        all-keys (with-open [in (io/input-stream "test-resources/ssl/server.p12")]
+                   (doto (KeyStore/getInstance "PKCS12")
+                     (.load in password)))
         server-key (doto (KeyStore/getInstance "PKCS12")
                      (.load nil nil)
                      (.setEntry alias (.getEntry all-keys alias entry-password) entry-password))
@@ -303,10 +304,11 @@
       (.start))))
 
 (deftest ssl-context-test
-  (let [servers (into {} (map (juxt keyword https-server))
-                      ["valid" "expired" "self-signed" "wrong-host"])]
+  (let [servers (atom {})]
     (try
-      (let [ports (update-vals servers #(.getPort (.getAddress ^HttpsServer %)))
+      (doseq [alias ["valid" "expired" "self-signed" "wrong-host"]]
+        (swap! servers assoc (keyword alias) (https-server alias)))
+      (let [ports (update-vals @servers #(.getPort (.getAddress ^HttpsServer %)))
             results
             (bb
              (list
@@ -353,19 +355,24 @@
                                 (update-vals ports #(send client %))))))))]
         (testing "default client rejects certificates from unknown issuers"
           (is (= {:valid "sun.security.provider.certpath.SunCertPathBuilderException"
-                  :self-signed "sun.security.provider.certpath.SunCertPathBuilderException"}
-                 (select-keys (:default results) [:valid :self-signed]))))
+                  :expired "sun.security.provider.certpath.SunCertPathBuilderException"
+                  :self-signed "sun.security.provider.certpath.SunCertPathBuilderException"
+                  :wrong-host "sun.security.provider.certpath.SunCertPathBuilderException"}
+                 (:default results))))
         (testing "client with a trusted CA validates issuer, expiry and host name"
           (is (= {:valid 200
                   :expired "java.security.cert.CertificateExpiredException"
                   :self-signed "sun.security.provider.certpath.SunCertPathBuilderException"
                   :wrong-host "java.security.cert.CertificateException"}
                  (:ca results))))
-        (testing "client with a no-op X509TrustManager accepts any issuer and expiry"
-          (is (= {:valid 200 :expired 200 :self-signed 200}
-                 (select-keys (:insecure results) [:valid :expired :self-signed])))))
+        (testing "client with a no-op X509TrustManager validates only the host name"
+          (is (= {:valid 200
+                  :expired 200
+                  :self-signed 200
+                  :wrong-host "java.security.cert.CertificateException"}
+                 (:insecure results)))))
       (finally
-        (run! #(.stop ^HttpsServer % 0) (vals servers))))))
+        (run! #(.stop ^HttpsServer % 0) (vals @servers))))))
 
 ;; HttpRequest
 
