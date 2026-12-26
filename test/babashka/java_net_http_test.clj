@@ -2,9 +2,15 @@
   (:require
    [babashka.test-utils :as test-utils]
    [clojure.edn :as edn]
+   [clojure.java.io :as io]
    [clojure.string :as str]
-   [clojure.test :as test :refer [deftest is]]
-   [org.httpkit.server :as httpkit.server]))
+   [clojure.test :as test :refer [deftest is testing]]
+   [org.httpkit.server :as httpkit.server])
+  (:import
+   [com.sun.net.httpserver HttpHandler HttpsConfigurator HttpsServer]
+   [java.net InetAddress InetSocketAddress]
+   [java.security KeyStore KeyStore$PasswordProtection]
+   [javax.net.ssl KeyManagerFactory SSLContext]))
 
 (defn bb [& exprs]
   (edn/read-string (apply test-utils/bb nil (map str exprs))))
@@ -274,95 +280,92 @@
     (println "Testing redirect never")
     (is (= 302 (bb (redirect-prog :never))))))
 
-(deftest ^:flaky ssl-context-test
-  (let [result
-        (bb
-         '(do
-            (ns net
-              (:import
-               (java.net URI)
-               (java.net.http HttpClient
-                              HttpRequest
-                              HttpResponse$BodyHandlers)))
+(defn- https-server
+  "Starts a server on localhost that presents the certificate under alias in test-resources/ssl/server.p12."
+  [alias]
+  (let [password (.toCharArray "changeit")
+        entry-password (KeyStore$PasswordProtection. password)
+        all-keys (doto (KeyStore/getInstance "PKCS12")
+                   (.load (io/input-stream "test-resources/ssl/server.p12") password))
+        server-key (doto (KeyStore/getInstance "PKCS12")
+                     (.load nil nil)
+                     (.setEntry alias (.getEntry all-keys alias entry-password) entry-password))
+        kmf (doto (KeyManagerFactory/getInstance (KeyManagerFactory/getDefaultAlgorithm))
+              (.init server-key password))
+        context (doto (SSLContext/getInstance "TLS")
+                  (.init (.getKeyManagers kmf) nil nil))]
+    (doto (HttpsServer/create (InetSocketAddress. (InetAddress/getLoopbackAddress) 0) 0)
+      (.setHttpsConfigurator (HttpsConfigurator. context))
+      (.createContext "/" (reify HttpHandler
+                            (handle [_ exchange]
+                              (.sendResponseHeaders exchange 200 -1)
+                              (.close exchange))))
+      (.start))))
 
-            (defn send-and-catch [client req handler]
-              (try
-                (let [res (.send client req (HttpResponse$BodyHandlers/discarding))]
-                  (.statusCode res))
-                (catch Throwable t
-                  (-> (Throwable->map t) :via last :type name))))
-
-            (let [client (HttpClient/newHttpClient)
-                  handler (HttpResponse$BodyHandlers/discarding)
-                  reqs (->> [:expired
-                             :self-signed
-                             :revoked
-                             :untrusted-root
-                             :wrong-host]
-                            (map (fn [k]
-                                   (let [req (-> (URI. (format "https://%s.badssl.com" (name k)))
-                                                 (HttpRequest/newBuilder)
-                                                 (.GET)
-                                                 (.build))]
-                                     [k req])))
-                            (into {}))]
-              (->> reqs
-                   (map (fn [[k req]]
-                          [k (send-and-catch client req handler)]))
-                   (into {})))))]
-    (doseq [[k v] {:expired "java.security.cert.CertificateExpiredException"
-                   ;; somehow this gave 200 instead of the exception at one point
-                   ;; :revoked "java.security.cert.CertificateExpiredException"
-                   :self-signed "sun.security.provider.certpath.SunCertPathBuilderException"
-                   :untrusted-root "sun.security.provider.certpath.SunCertPathBuilderException"
-                   :wrong-host "sun.security.provider.certpath.SunCertPathBuilderException"}]
-      (is (= v (k result)))))
-
-  (is (= {:expired 200
-          :self-signed 200
-          :untrusted-root 200}
-         (bb
-          '(do
-             (ns net
-               (:import
-                (java.net URI)
-                (java.net.http HttpClient
-                               HttpRequest
-                               HttpResponse$BodyHandlers)
-                (java.security SecureRandom)
-                (java.security.cert X509Certificate)
-                (javax.net.ssl SSLContext
-                               TrustManager
-                               X509TrustManager)))
-
-             (let [insecure-trust-manager (reify X509TrustManager
-                                            (checkClientTrusted [_ _ _])
-                                            (checkServerTrusted [_ _ _])
-                                            (getAcceptedIssuers [_] (into-array X509Certificate [])))
-                   insecure-trust-managers (into-array TrustManager [insecure-trust-manager])
-                   insecure-context (doto (SSLContext/getInstance "TLS")
-                                      (.init nil
-                                             insecure-trust-managers
-                                             (SecureRandom.)))
-                   client (-> (HttpClient/newBuilder)
-                              (.sslContext insecure-context)
-                              (.build))
-                   handler (HttpResponse$BodyHandlers/discarding)
-                   reqs (->> [:expired
-                              :self-signed
-                              :untrusted-root]
-                             (map (fn [k]
-                                    (let [req (-> (URI. (format "https://%s.badssl.com" (name k)))
-                                                  (HttpRequest/newBuilder)
-                                                  (.GET)
-                                                  (.build))]
-                                      [k req])))
-                             (into {}))]
-               (->> reqs
-                    (map (fn [[k req]]
-                           [k (-> (.send client req handler)
-                                  (.statusCode))]))
-                    (into {}))))))))
+(deftest ssl-context-test
+  (let [servers (into {} (map (juxt keyword https-server))
+                      ["valid" "expired" "self-signed" "wrong-host"])]
+    (try
+      (let [ports (update-vals servers #(.getPort (.getAddress ^HttpsServer %)))
+            results
+            (bb
+             (list
+              'do
+              '(ns net
+                 (:import
+                  (java.net URI)
+                  (java.net.http HttpClient HttpRequest HttpResponse$BodyHandlers)
+                  (java.security KeyStore SecureRandom)
+                  (java.security.cert X509Certificate)
+                  (javax.net.ssl SSLContext TrustManager TrustManagerFactory X509TrustManager)))
+              (list
+               'let ['ports ports]
+               '(let [context (fn [trust-managers]
+                               (doto (SSLContext/getInstance "TLS")
+                                 (.init nil trust-managers (SecureRandom.))))
+                     ca (with-open [in (clojure.java.io/input-stream "test-resources/ssl/ca.p12")]
+                          (doto (KeyStore/getInstance "PKCS12")
+                            (.load in (.toCharArray "changeit"))))
+                     ca-managers (.getTrustManagers
+                                  (doto (TrustManagerFactory/getInstance (TrustManagerFactory/getDefaultAlgorithm))
+                                    (.init ca)))
+                     insecure-manager (reify X509TrustManager
+                                        (checkClientTrusted [_ _ _])
+                                        (checkServerTrusted [_ _ _])
+                                        (getAcceptedIssuers [_] (into-array X509Certificate [])))
+                     with-context (fn [ctx]
+                                    (-> (HttpClient/newBuilder) (.sslContext ctx) (.build)))
+                     send (fn [client port]
+                            (try
+                              (.statusCode
+                               (.send client
+                                      (-> (URI. (str "https://localhost:" port))
+                                          (HttpRequest/newBuilder)
+                                          (.GET)
+                                          (.build))
+                                      (HttpResponse$BodyHandlers/discarding)))
+                              (catch Throwable t
+                                (-> (Throwable->map t) :via last :type name))))]
+                 (update-vals {:default (HttpClient/newHttpClient)
+                               :ca (with-context (context ca-managers))
+                               :insecure (with-context (context (into-array TrustManager [insecure-manager])))}
+                              (fn [client]
+                                (update-vals ports #(send client %))))))))]
+        (testing "default client rejects certificates from unknown issuers"
+          (is (= {:valid "sun.security.provider.certpath.SunCertPathBuilderException"
+                  :self-signed "sun.security.provider.certpath.SunCertPathBuilderException"}
+                 (select-keys (:default results) [:valid :self-signed]))))
+        (testing "client with a trusted CA validates issuer, expiry and host name"
+          (is (= {:valid 200
+                  :expired "java.security.cert.CertificateExpiredException"
+                  :self-signed "sun.security.provider.certpath.SunCertPathBuilderException"
+                  :wrong-host "java.security.cert.CertificateException"}
+                 (:ca results))))
+        (testing "client with a no-op X509TrustManager accepts any issuer and expiry"
+          (is (= {:valid 200 :expired 200 :self-signed 200}
+                 (select-keys (:insecure results) [:valid :expired :self-signed])))))
+      (finally
+        (run! #(.stop ^HttpsServer % 0) (vals servers))))))
 
 ;; HttpRequest
 
