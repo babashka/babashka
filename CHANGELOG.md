@@ -35,6 +35,7 @@ Thanks to all [sponsors](https://github.com/sponsors/borkdude) who make this wor
 - Fix a segfault when creating a `babashka.ffi` callback on Linux aarch64 with a recent CPU
 - Bump `tools.deps` to `0.33.1664`
 - Dep resolution improvements
+- Add `java.nio.file.AtomicMoveNotSupportedException` to the classes map so it can be caught by classname
 
 ### News
 

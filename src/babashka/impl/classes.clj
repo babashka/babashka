@@ -586,6 +586,7 @@
                 java.nio.charset.CharsetEncoder
                 java.nio.charset.CharsetDecoder
                 java.nio.charset.StandardCharsets
+                java.nio.file.AtomicMoveNotSupportedException
                 java.nio.file.CopyOption
                 java.nio.file.DirectoryNotEmptyException
                 java.nio.file.FileAlreadyExistsException
