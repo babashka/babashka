@@ -18,28 +18,51 @@ Thanks to all [sponsors](https://github.com/sponsors/borkdude) who make this wor
 
 ## Unreleased
 
-- Support `proxy` of `java.net.Socket` and `javax.net.ssl.SSLSocketFactory`
-- Fix `instance?` with an imported `clojure.core.async.impl.protocols.ReadPort`, which returned `false` for every channel
-- Bump `process` to `0.6.27`
-- Fix calling methods on the `JarURLConnection`, `JarFile` and `JarEntry` of a `jar:` URL
-- Add `java.security.Key`
+### babashka.ffi
+
+- Add `alloc-from`: allocate memory and initialize it with a value ([babashka/ffi#87](https://github.com/babashka/ffi/pull/87))
+- A binding with an atom or var as `:library` uses the new library after the value changes ([babashka/ffi#81](https://github.com/babashka/ffi/pull/81))
+- Speed up reading and writing arrays of numbers and strings ([babashka/ffi#86](https://github.com/babashka/ffi/pull/86), [babashka/ffi#88](https://github.com/babashka/ffi/pull/88))
+- Calling a function pointer throws if its arena is closed or confined to another thread ([babashka/ffi#85](https://github.com/babashka/ffi/pull/85))
+- Fix a segfault when creating a callback on Linux aarch64 with a recent CPU
+
+### Performance
+
 - Speed up positional record construction, about 4.9x ([babashka/sci#1182](https://github.com/babashka/sci/pull/1182))
 - Speed up entering a `loop`, 2x to 2.5x ([babashka/sci#1183](https://github.com/babashka/sci/pull/1183))
 - Release the head of a lazy seq while a `loop` walks it ([babashka/sci#1183](https://github.com/babashka/sci/pull/1183))
+
+### Process
+
 - Fix `Shutdown in progress` exception when calling `shell`, or `process` and `pipeline` with `:shutdown`, in a JVM shutdown hook ([babashka/process#202](https://github.com/babashka/process/pull/202))
 - Call the `:shutdown` function of a `pipeline` process when the process ends ([babashka/process#202](https://github.com/babashka/process/pull/202))
-- A `babashka.ffi` binding with an atom or var as `:library` uses the new library after the value changes ([babashka/ffi#81](https://github.com/babashka/ffi/pull/81))
+- The `deref` timeout also applies to captured `:out` and `:err` ([babashka/process#197](https://github.com/babashka/process/issues/197))
+
+### Interop
+
+- Support `proxy` of `java.net.Socket` and `javax.net.ssl.SSLSocketFactory`
+- Add `java.security.Key`
+- [#2347](https://github.com/babashka/babashka/issues/2347): add `java.nio.file.AtomicMoveNotSupportedException` ([@morganastra](https://github.com/morganastra))
+- Fix `instance?` with an imported `clojure.core.async.impl.protocols.ReadPort`, which returned `false` for every channel
+- Fix calling methods on the `JarURLConnection`, `JarFile` and `JarEntry` of a `jar:` URL
+
+### Other fixes
+
 - [#2334](https://github.com/babashka/babashka/issues/2334): fix `Fatal error: No reference map information found` on amd64 when a GC runs during `clojure.math/cbrt` or jline `Colors`
+- Dep resolution improvements
+
+### Dependencies
+
 - Bump GraalVM to `25.6.5.1`. The macOS amd64 binary stays on `25.0.1`, the last version Oracle ships for that platform
 - The GraalVM bump removes five root certificates, except on macOS amd64: emSign Root CA G1 and G2, emSign ECC Root CA G3, AAA Certificate Services and LuxTrust Global Root
-- Fix a segfault when creating a `babashka.ffi` callback on Linux aarch64 with a recent CPU
 - Bump `tools.deps` to `0.33.1664`
-- Dep resolution improvements
-- Add `java.nio.file.AtomicMoveNotSupportedException` to the classes map so it can be caught by classname
+- Bump `deps.clj` to `1.12.8.1691`
+- Bump `process` to `0.6.27`
 
 ### News
 
 - [Instaparse](https://github.com/Engelberg/instaparse) 1.5.2 is now bb-compatible, and with it [compojure](https://github.com/weavejester/compojure) 1.8.0
+- New library [babashka.tinycc](https://github.com/babashka/babashka.tinycc): compile and call C from babashka and JVM Clojure, without installing a C compiler
 - The first Clojars release of [babashka.sqlite](https://github.com/babashka/babashka.sqlite): use SQLite from babashka and JVM Clojure through `babashka.ffi`
 - The first Clojars release of [babashka/filewatcher](https://github.com/babashka/filewatcher): watch files for changes from babashka and JVM Clojure through `babashka.ffi`
 - Exciting new bb-compatible library [ol.vips](https://docs.outskirtslabs.com/ol.vips/next/babashka) for image processing with libvips
