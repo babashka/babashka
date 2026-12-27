@@ -61,6 +61,7 @@ Thanks to all [sponsors](https://github.com/sponsors/borkdude) who make this wor
 ### News
 
 - [Instaparse](https://github.com/Engelberg/instaparse) 1.5.2 is now bb-compatible, and with it [compojure](https://github.com/weavejester/compojure) 1.8.0
+- New library [babashka.tinycc](https://github.com/babashka/babashka.tinycc): compile and call C from babashka and JVM Clojure, without installing a C compiler
 - The first Clojars release of [babashka.sqlite](https://github.com/babashka/babashka.sqlite): use SQLite from babashka and JVM Clojure through `babashka.ffi`
 - The first Clojars release of [babashka/filewatcher](https://github.com/babashka/filewatcher): watch files for changes from babashka and JVM Clojure through `babashka.ffi`
 - Exciting new bb-compatible library [ol.vips](https://docs.outskirtslabs.com/ol.vips/next/babashka) for image processing with libvips
