@@ -285,6 +285,17 @@
                  (catch FileSystemNotFoundException _
                    true))))))))
 
+(deftest atomic-move-not-supported-exception-test
+  (testing "AtomicMoveNotSupportedException is caught by class name"
+    (is (= ["a" "b" "reason"]
+           (bb nil
+               '(do
+                  (import [java.nio.file AtomicMoveNotSupportedException])
+                  (try
+                    (throw (AtomicMoveNotSupportedException. "a" "b" "reason"))
+                    (catch AtomicMoveNotSupportedException e
+                      [(.getFile e) (.getOtherFile e) (.getReason e)]))))))))
+
 (deftest extended-attributes
   (is (true?
        (bb nil

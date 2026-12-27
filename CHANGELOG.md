@@ -42,6 +42,7 @@ Thanks to all [sponsors](https://github.com/sponsors/borkdude) who make this wor
 
 - Support `proxy` of `java.net.Socket` and `javax.net.ssl.SSLSocketFactory`
 - Add `java.security.Key`
+- [#2347](https://github.com/babashka/babashka/issues/2347): add `java.nio.file.AtomicMoveNotSupportedException` ([@morganastra](https://github.com/morganastra))
 - Fix `instance?` with an imported `clojure.core.async.impl.protocols.ReadPort`, which returned `false` for every channel
 - Fix calling methods on the `JarURLConnection`, `JarFile` and `JarEntry` of a `jar:` URL
 
