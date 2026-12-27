@@ -99,7 +99,6 @@ org.clojure/math.numeric-tower,https://github.com/clojure/math.numeric-tower
 org.clojure/test.check,https://github.com/clojure/test.check
 org.clojure/tools.gitlibs,https://github.com/clojure/tools.gitlibs
 org.clojure/tools.namespace,https://github.com/clojure/tools.namespace
-org.enqueue/dirigo,https://codeberg.org/enqueue/dirigo.git
 postmortem/postmortem,https://github.com/athos/Postmortem
 prismatic/plumbing,https://github.com/plumatic/plumbing
 prismatic/schema,https://github.com/plumatic/schema

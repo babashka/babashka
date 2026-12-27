@@ -344,10 +344,6 @@ org.clojure/core.cache {:git-url "https://github.com/clojure/core.cache"
                                           compliment.sources.t-resources
                                           compliment.sources.t-special-forms
                                           compliment.sources.t-vars]}
- org.enqueue/dirigo {:git-url "https://codeberg.org/enqueue/dirigo.git"
-                     :git-sha "20163e8a2e94dc41f006e3820899eb7336eee961"
-                     :test-paths ["test"]
-                     :test-namespaces [org.enqueue.dirigo-test]}
  ;; Isolated because reitit defines records in the user namespace.
  ;; run_all_libtests.clj skips file-resource-handler-test, which reads files
  ;; from the working directory.

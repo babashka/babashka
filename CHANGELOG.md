@@ -67,7 +67,7 @@ Thanks to all [sponsors](https://github.com/sponsors/borkdude) who make this wor
 - The first Clojars release of [babashka/filewatcher](https://github.com/babashka/filewatcher): watch files for changes from babashka and JVM Clojure through `babashka.ffi`
 - Exciting new bb-compatible library [ol.vips](https://docs.outskirtslabs.com/ol.vips/next/babashka) for image processing with libvips
 - Howard Lewis Ship gave a great testimonial for bb in his [2026 year in review](https://dev.to/hlship/2026-year-in-review-3abi)
-- [reitit](https://github.com/metosin/reitit) (`reitit-core` and `reitit-ring` on master) and [dirigo](https://codeberg.org/enqueue/dirigo) are now tested with bb
+- [reitit](https://github.com/metosin/reitit) (`reitit-core` and `reitit-ring` on master) is now tested with bb
 
 ## 1.13.232 (2026-12-16)
 
