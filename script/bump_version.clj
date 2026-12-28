@@ -60,7 +60,11 @@
                          [major minor patch] (str/split version-string #"\.")
                          patch (Integer. patch)
                          patch (str (inc patch) "-SNAPSHOT")
-                         new-version (str/join "." [major minor patch])]
+                         new-version (str/join "." [major minor patch])
+                         changelog (slurp changelog-file)]
+                     (when-not (str/includes? changelog "## Unreleased")
+                       (spit changelog-file
+                             (str/replace-first changelog #"(?m)^## " "## Unreleased\n\n## ")))
                      (spit version-file new-version)
                      (shell-command ["git" "commit" "-a" "-m" "Version bump"])
                      (shell-command ["git" "diff" "HEAD^" "HEAD"])))
