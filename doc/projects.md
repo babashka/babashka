@@ -3,6 +3,7 @@
 The following libraries and projects are known to work with babashka.
 
 - [Projects](#projects)
+  - [Built-in libraries](#built-in-libraries)
   - [Libraries](#libraries)
     - [tools.namespace](#toolsnamespace)
     - [test-runner](#test-runner)
@@ -72,6 +73,7 @@ The following libraries and projects are known to work with babashka.
     - [compojure](#compojure)
     - [reitit](#reitit)
     - [dirigo](#dirigo)
+    - [hickory](#hickory)
     - [cljfmt](#cljfmt)
     - [editscript](#editscript)
     - [flex](#flex)
@@ -116,6 +118,12 @@ The following libraries and projects are known to work with babashka.
 
 Also keep an eye on the [news](news.md) page for new projects, gists and other
 developments around babashka.
+
+## Built-in libraries
+
+Babashka includes libraries for files, processes, HTTP, JSON, YAML, XML, HTML
+(Jsoup) and more. These need no dependency and are not listed below. See
+[built-in libraries](../README.md#built-in-libraries).
 
 ## Libraries
 
@@ -858,6 +866,11 @@ Data-driven router. The `reitit-core` and `reitit-ring` modules on master run in
 ### [dirigo](https://codeberg.org/enqueue/dirigo)
 
 Router that compiles a map of routes to a function.
+
+### [hickory](https://github.com/clj-commons/hickory)
+
+Parses HTML into Clojure data, using the built-in Jsoup. To query HTML without
+converting it, use Jsoup directly.
 
 ### [cljfmt](https://github.com/weavejester/cljfmt)
 

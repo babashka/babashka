@@ -224,6 +224,8 @@
                                           :git/sha "154731687a25a50b5b1348f8f960008a1ea7ad6f"}
                          compliment/compliment {:git/url "https://github.com/alexander-yakushev/compliment"
                                                 :git/sha "0e91b43a0b686ebaf03504a8d597bbf135c79b0c"}
+                         org.enqueue/dirigo {:git/url "https://git.sr.ht/~axvr/dirigo"
+                                             :git/sha "d9b99ac8879443453efc30e4955a5a602c11d936"}
                          metosin/reitit-core {:git/url "https://github.com/metosin/reitit"
                                               :git/sha "d64885ad9441c0c941ebdcaa12150a748758615c"
                                               :deps/root "modules/reitit-core"
