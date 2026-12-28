@@ -16,6 +16,8 @@ Thanks to all [sponsors](https://github.com/sponsors/borkdude) who make this wor
 <!-- - [ ] check that the MIMA version tools.deps depends on still uses Maven 3.10.3 and resolver 2.0.27 -->
 <!-- - [ ] after a GraalVM bump: check if -H:DisableIntrinsics=Math.cbrt in native-image.properties can go (#2334) -->
 
+## Unreleased
+
 ## 1.13.233 (2026-12-28)
 
 ### News
