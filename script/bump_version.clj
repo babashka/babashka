@@ -38,12 +38,19 @@
 
 (def version-file (io/file "resources" "BABASHKA_VERSION"))
 (def released-version-file (io/file "resources" "BABASHKA_RELEASED_VERSION"))
+(def changelog-file (io/file "CHANGELOG.md"))
 
 (case (first *command-line-args*)
   "release" (let [version-string (str/trim (slurp version-file))
                   [major minor patch] (str/split version-string #"\.")
                   patch (str/replace patch "-SNAPSHOT" "")
-                  new-version (str/join "." [major minor patch])]
+                  new-version (str/join "." [major minor patch])
+                  changelog (slurp changelog-file)]
+              (when-not (str/includes? changelog "## Unreleased")
+                (throw (ex-info "CHANGELOG.md has no ## Unreleased header" {})))
+              (spit changelog-file
+                    (str/replace-first changelog "## Unreleased"
+                                       (str "## " new-version " (" (java.time.LocalDate/now) ")")))
               (spit version-file new-version)
               (shell-command ["git" "commit" "-a" "-m" (str "v" new-version)])
               (shell-command ["git" "diff" "HEAD^" "HEAD"]))
