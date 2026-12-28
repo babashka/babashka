@@ -18,57 +18,45 @@ Thanks to all [sponsors](https://github.com/sponsors/borkdude) who make this wor
 
 ## Unreleased
 
-### babashka.ffi
+### News
 
-- Add `alloc-from`: allocate memory and initialize it with a value ([babashka/ffi#87](https://github.com/babashka/ffi/pull/87))
-- A binding with an atom or var as `:library` uses the new library after the value changes ([babashka/ffi#81](https://github.com/babashka/ffi/pull/81))
-- Speed up reading and writing arrays of numbers and strings ([babashka/ffi#86](https://github.com/babashka/ffi/pull/86), [babashka/ffi#88](https://github.com/babashka/ffi/pull/88))
-- Calling a function pointer throws if its arena is closed or confined to another thread ([babashka/ffi#85](https://github.com/babashka/ffi/pull/85))
+- Read Howard Lewis Ship's testimonial for bb in his [2026 year in review](https://dev.to/hlship/2026-year-in-review-3abi)
+- [babashka.tinycc](https://github.com/babashka/babashka.tinycc): write C functions in your bb script, no C compiler needed
+- [babashka.sqlite](https://github.com/babashka/babashka.sqlite) and [filewatcher](https://github.com/babashka/filewatcher) are now on Clojars
+- [ol.vips](https://docs.outskirtslabs.com/ol.vips/next/babashka): image processing with libvips
+- Now bb-compatible: [Instaparse](https://github.com/Engelberg/instaparse) 1.5.2 and [compojure](https://github.com/weavejester/compojure) 1.8.0
+- Now tested with bb: [reitit](https://github.com/metosin/reitit) (on master) and [dirigo](https://codeberg.org/enqueue/dirigo)
+
+### babashka.ffi 0.2.4
+
+- New: `alloc-from` allocates memory and initializes it with a value
+- REPL: a function with an atom or var as `:library` uses the new library after its value changes
+- Performance: `write` is much faster for Java arrays
 - Fix a segfault when creating a callback on Linux aarch64 with a recent CPU
-- `bb print-deps` lists `org.babashka/ffi` from Clojars instead of a git dependency
+- See the [ffi changelog](https://github.com/babashka/ffi/blob/main/CHANGELOG.md) for the other changes
 
 ### Performance
 
-- Speed up positional record construction, about 4.9x ([babashka/sci#1182](https://github.com/babashka/sci/pull/1182))
-- Speed up entering a `loop`, 2x to 2.5x ([babashka/sci#1183](https://github.com/babashka/sci/pull/1183))
-- Release the head of a lazy seq while a `loop` walks it ([babashka/sci#1183](https://github.com/babashka/sci/pull/1183))
+- Creating a record with its positional constructor is about 4.9x faster ([babashka/sci#1182](https://github.com/babashka/sci/pull/1182))
+- Entering a `loop` is 2x to 2.5x faster, and a `loop` over a lazy seq no longer keeps the whole seq in memory ([babashka/sci#1183](https://github.com/babashka/sci/pull/1183))
 
-### Process
+### Fixes
 
-- Fix `Shutdown in progress` exception when calling `shell`, or `process` and `pipeline` with `:shutdown`, in a JVM shutdown hook ([babashka/process#202](https://github.com/babashka/process/pull/202))
-- Call the `:shutdown` function of a `pipeline` process when the process ends ([babashka/process#202](https://github.com/babashka/process/pull/202))
-- The `deref` timeout also applies to captured `:out` and `:err` ([babashka/process#197](https://github.com/babashka/process/issues/197))
+- Process: `shell`, `process` and `pipeline` with `:shutdown` work in a JVM shutdown hook, and `pipeline` calls its `:shutdown` function ([babashka/process#202](https://github.com/babashka/process/pull/202))
+- Process: the `deref` timeout also applies to captured `:out` and `:err` ([babashka/process#197](https://github.com/babashka/process/issues/197))
+- [#2334](https://github.com/babashka/babashka/issues/2334): fix a crash on amd64 during `clojure.math/cbrt` or jline `Colors`
+- Fix `instance?` with core.async's `ReadPort`, and method calls on the connection of a `jar:` URL
 
 ### Interop
 
 - Support `proxy` of `java.net.Socket` and `javax.net.ssl.SSLSocketFactory`
-- Add `java.security.Key`
 - [#2347](https://github.com/babashka/babashka/issues/2347): add `java.nio.file.AtomicMoveNotSupportedException` ([@morganastra](https://github.com/morganastra))
-- Fix `instance?` with an imported `clojure.core.async.impl.protocols.ReadPort`, which returned `false` for every channel
-- Fix calling methods on the `JarURLConnection`, `JarFile` and `JarEntry` of a `jar:` URL
-
-### Other fixes
-
-- [#2334](https://github.com/babashka/babashka/issues/2334): fix `Fatal error: No reference map information found` on amd64 when a GC runs during `clojure.math/cbrt` or jline `Colors`
-- Dep resolution improvements
+- Add `java.security.Key`
 
 ### Dependencies
 
-- Bump GraalVM to `25.6.5.1`. The macOS amd64 binary stays on `25.0.1`, the last version Oracle ships for that platform
-- The GraalVM bump removes five root certificates, except on macOS amd64: emSign Root CA G1 and G2, emSign ECC Root CA G3, AAA Certificate Services and LuxTrust Global Root
-- Bump `tools.deps` to `0.33.1664`
-- Bump `deps.clj` to `1.12.8.1691`
-- Bump `process` to `0.6.27`
-
-### News
-
-- [Instaparse](https://github.com/Engelberg/instaparse) 1.5.2 is now bb-compatible, and with it [compojure](https://github.com/weavejester/compojure) 1.8.0
-- New library [babashka.tinycc](https://github.com/babashka/babashka.tinycc): compile and call C from babashka and JVM Clojure, without installing a C compiler
-- The first Clojars release of [babashka.sqlite](https://github.com/babashka/babashka.sqlite): use SQLite from babashka and JVM Clojure through `babashka.ffi`
-- The first Clojars release of [babashka/filewatcher](https://github.com/babashka/filewatcher): watch files for changes from babashka and JVM Clojure through `babashka.ffi`
-- Exciting new bb-compatible library [ol.vips](https://docs.outskirtslabs.com/ol.vips/next/babashka) for image processing with libvips
-- Howard Lewis Ship gave a great testimonial for bb in his [2026 year in review](https://dev.to/hlship/2026-year-in-review-3abi)
-- [reitit](https://github.com/metosin/reitit) (`reitit-core` and `reitit-ring` on master) and [dirigo](https://codeberg.org/enqueue/dirigo) are now tested with bb
+- Possibly breaking: GraalVM `25.6.5.1` no longer trusts five old root certificates (emSign Root CA G1, G2 and ECC G3, AAA Certificate Services, LuxTrust Global Root). The macOS amd64 binary stays on `25.0.1`
+- Bump `tools.deps` to `0.33.1664`, `deps.clj` to `1.12.8.1691` and `process` to `0.6.27`
 
 ## 1.13.232 (2026-12-16)
 
