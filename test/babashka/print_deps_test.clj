@@ -24,6 +24,15 @@
           (is (str/includes? cp "babashka.curl")))
         (fs/delete-tree tmp-dir)))
 
+    (testing "versions match the submodules"
+      (doseq [[lib dir] {'babashka/fs "fs"
+                         'babashka/process "process"
+                         'org.babashka/ffi "ffi"}
+              :let [{:keys [major minor release]} (edn/read-string (slurp (str dir "/version.edn")))]]
+        (is (= (str/join "." [major minor release])
+               (get-in (edn/read-string deps) [:deps lib :mvn/version]))
+            lib)))
+
     (testing "keys in dep map are sorted"
       (let [values-sorted? (fn [xs] (= xs (sort xs)))
             deps-edn-str-deps-keys (fn [s]

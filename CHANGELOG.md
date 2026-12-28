@@ -25,6 +25,7 @@ Thanks to all [sponsors](https://github.com/sponsors/borkdude) who make this wor
 - Speed up reading and writing arrays of numbers and strings ([babashka/ffi#86](https://github.com/babashka/ffi/pull/86), [babashka/ffi#88](https://github.com/babashka/ffi/pull/88))
 - Calling a function pointer throws if its arena is closed or confined to another thread ([babashka/ffi#85](https://github.com/babashka/ffi/pull/85))
 - Fix a segfault when creating a callback on Linux aarch64 with a recent CPU
+- `bb print-deps` lists `org.babashka/ffi` from Clojars instead of a git dependency
 
 ### Performance
 
