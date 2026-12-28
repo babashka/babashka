@@ -21,6 +21,7 @@
     (if (and tu/jvm? (jdbc-feature-flag?) (pg-feature-flag?))
       (let [pg-db-instance (-> (EmbeddedPostgres/builder)
                                (.setPort (:port db))
+                               (.setPGStartupWait (java.time.Duration/ofSeconds 60))
                                .start
                                .getPostgresDatabase
                                .getConnection)
