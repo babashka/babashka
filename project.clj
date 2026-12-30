@@ -31,7 +31,6 @@
                  [cheshire "6.2.1"]
                  [org.clojure/data.json "2.5.2"]
                  [nrepl/bencode "1.2.0"]
-                 [borkdude/sci.impl.reflector "0.0.5"]
                  [org.babashka/sci.impl.types "0.0.3"]
                  [org.babashka/babashka.impl.java "0.1.23"]
                  [org.clojure/core.async "1.8.741"]
