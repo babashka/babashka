@@ -604,3 +604,12 @@
     (is (= :done (bb nil (pr-str (during-gc 2000 '(clojure.math/cbrt 0.5)))))))
   (testing "Colors/roundRgbColor completes while another thread runs System/gc"
     (is (= :done (bb nil (pr-str (during-gc 1000 '(org.jline.utils.Colors/roundRgbColor 214 137 255 256))))))))
+
+(deftest cleanable-test
+  (testing "clean runs the cleaning action once"
+    (is (= 1 (bb nil "(let [runs (atom 0)
+                            cleaner (java.lang.ref.Cleaner/create)
+                            cleanable (.register cleaner (Object.) (fn [] (swap! runs inc)))]
+                        (.clean cleanable)
+                        (.clean cleanable)
+                        @runs)")))))

@@ -532,6 +532,7 @@
           java.lang.ref.WeakReference
           java.lang.ref.ReferenceQueue
           java.lang.ref.Cleaner
+          java.lang.ref.Cleaner$Cleanable
           java.math.BigDecimal
           java.math.BigInteger
           java.math.MathContext
@@ -1176,6 +1177,8 @@
                                    thread-builder
                                    (instance? java.text.BreakIterator v)
                                    java.text.BreakIterator
+                                   (instance? java.lang.ref.Cleaner$Cleanable v)
+                                   java.lang.ref.Cleaner$Cleanable
                                    ;; keep commas for merge friendliness
                                    ,)]
                      ;; (prn :res res)
