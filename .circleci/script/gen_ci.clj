@@ -241,8 +241,8 @@ java -jar \"$jar\" --config .build/bb.edn --deps-root . release-artifact \"$refl
                  :linux (unix shorted? false false "amd64" docker-executor-conf "large" linux-graalvm-home "linux" graalvm-version)
                  :linux-static
                  (unix shorted? true true "amd64" docker-executor-conf "large" linux-graalvm-home "linux" graalvm-version)
-                 :linux-aarch64-static
-                 (unix shorted? true false "aarch64" machine-executor-conf "arm.large" linux-graalvm-home "linux" graalvm-version)
+                 :linux-aarch64
+                 (unix shorted? false false "aarch64" machine-executor-conf "arm.large" linux-graalvm-home "linux" graalvm-version)
                  :mac (unix shorted? false false "amd64" mac-executor-conf "m4pro.large" mac-graalvm-home "mac" macos-amd64-graalvm-version)
                  :deploy (deploy shorted?)
                  :docker (docker shorted?))
@@ -252,11 +252,11 @@ java -jar \"$jar\" --config .build/bb.edn --deps-root . release-artifact \"$refl
                                   "linux"
                                   "linux-static"
                                   "mac"
-                                  "linux-aarch64-static"
+                                  "linux-aarch64"
                                   {:deploy {:filters  {:branches {:only "master"}}
                                             :requires ["jvm" "linux"]}}
                                   {:docker {:filters  {:branches {:only "master"}}
-                                            :requires ["linux" "linux-static" "linux-aarch64-static"]}}]}))))
+                                            :requires ["linux" "linux-static" "linux-aarch64"]}}]}))))
 
 (def skip-config
   {:skip-if-only [#".*.md$"

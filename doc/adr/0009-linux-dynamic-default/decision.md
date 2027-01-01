@@ -77,15 +77,16 @@ are linked. The install script picks a published artifact.
 | Link mode | Build | Linux artifact | Install flag |
 |---|---|---|---|
 | fully dynamic | `BABASHKA_FULLY_DYNAMIC=true` | not published | none |
-| mostly static | the default on Linux | `linux-amd64`, `linux-aarch64-static` | `--dynamic` |
+| mostly static | the default on Linux | `linux-amd64`, `linux-aarch64` | `--dynamic` |
 | fully static, musl | `BABASHKA_STATIC=true` and `BABASHKA_MUSL=true` | `linux-amd64-static` | `--static` |
 
-Two names in that table are historical. `--dynamic` gives a mostly static
-binary, because the artifact it names has no suffix. The aarch64 artifact
-carries a `-static` suffix although it is mostly static, because it was
-named before the amd64 build moved to the same link mode. Both names stay
-for compatibility: the install script accepts a `--version` of an older
-release, so a rename breaks every earlier version.
+The `--dynamic` name is historical. It gives a mostly static binary, because
+the artifact it names has no suffix.
+
+The aarch64 artifact is also published as `linux-aarch64-static`, the only
+name from 1.3.180 up to and including 1.13.233. That name is deprecated. Both
+files are identical and have the same checksum. The install script still uses
+the deprecated name, because it accepts a `--version` of an older release.
 
 ## Consequences
 

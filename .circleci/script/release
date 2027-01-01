@@ -29,10 +29,21 @@ archive="babashka-$VERSION-$BABASHKA_PLATFORM-$arch.tar.gz"
 
 tar zcvf "$archive" bb # bbk
 
+archives=("$archive")
+
+# deprecated name, same file
+if [ "$BABASHKA_PLATFORM-$arch" = "linux-aarch64" ]; then
+    static_archive="babashka-$VERSION-linux-aarch64-static.tar.gz"
+    cp "$archive" "$static_archive"
+    archives+=("$static_archive")
+fi
+
 cd -
 
 if [ "$BABASHKA_RELEASE" = "true" ]; then
-    ./bb --config .build/bb.edn --deps-root . release-artifact "/tmp/release/$archive"
+    for archive in "${archives[@]}"; do
+        ./bb --config .build/bb.edn --deps-root . release-artifact "/tmp/release/$archive"
+    done
 fi
 
 ## cleanup
