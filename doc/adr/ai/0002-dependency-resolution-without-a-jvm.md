@@ -359,3 +359,8 @@ the harness: the same corpus run against both finds divergences in either.
   Maven is on the classpath, so the stand-ins can go and the procurer can be
   a library. The load is at `clojure/tools/deps.clj` lines 759 to 764 of
   v0.31.1638.
+
+## Behavior changes with tools.deps 0.33.1674
+
+- The POM of a `:local/root` finds its parent and BOMs in central and clojars if `:mvn/repos` omits them. Set a repository to `nil` in `:mvn/repos` to exclude it
+- Ignore the system property `aether.connector.userAgent`. Set `aether.transport.http.userAgent` instead

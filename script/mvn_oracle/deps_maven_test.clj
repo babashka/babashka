@@ -1,5 +1,5 @@
 #!/usr/bin/env bb
-;; babashka.deps.maven, against tools.deps 0.33.1664 on the JVM.
+;; babashka.deps.maven, against tools.deps 0.33.1674 on the JVM.
 ;; Run: CLOJURE_CLI_ALLOW_HTTP_REPO=true ./bb -cp resources/src/babashka script/mvn_oracle/deps_maven_test.clj
 (ns deps-maven-test
   (:require [babashka.deps.maven :as mvn]

@@ -1,6 +1,6 @@
 #!/usr/bin/env bb
 ;; A POM's parent resolves from the repositories the POM declares, http: ones
-;; included, as in the JVM tools.deps 0.33.1664.
+;; included, as in the JVM tools.deps 0.33.1674.
 ;; Run: ./bb -cp resources/src/babashka script/mvn_oracle/pom_repositories_test.clj
 (ns pom-repositories-test
   (:require [babashka.fs :as fs]

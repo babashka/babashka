@@ -192,12 +192,18 @@
           file (str "POM " gav " (" file ")")
           :else (str "POM " gav))))
 
+(defn- with-standard-repos
+  "Returns config with central and clojars added to :mvn/repos, unless they
+  are present."
+  [config]
+  (update config :mvn/repos #(merge repo/standard-repos %)))
+
 (defn model-from-text
   "The effective model of a POM given as text, parents and BOMs from the
   repositories in config."
   [text config]
   (pom/with-source (delay (pom-source text nil))
-    #(pom/effective-model (pom/parse text :strict true) (pom-ctx config))))
+    #(pom/effective-model (pom/parse text :strict true) (pom-ctx (with-standard-repos config)))))
 
 (declare read-local-pom)
 
@@ -213,7 +219,8 @@
   version, or a dependency of scope system lacks a systemPath.
   Throws the same if a parent or BOM is missing or invalid."
   [file config]
-  (let [file (fs/canonicalize file)]
+  (let [file (fs/canonicalize file)
+        config (with-standard-repos config)]
     (try
       (let [raw (pom/parse (slurp (fs/file file)) :strict true)
             model-version (:model-version raw)]
@@ -453,7 +460,8 @@
 (defn- local-model [{:keys [deps/root]} config]
   (let [root (str (fs/canonicalize root))
         file (fs/file root "pom.xml")
-        text (slurp file)]
+        text (slurp file)
+        config (with-standard-repos config)]
     (pom/with-source (delay (pom-source text file))
       #(pom/effective-model (pom/parse text :strict true)
                             (assoc (pom-ctx config) :read-pom (read-local-pom config) :basedir root)))))
