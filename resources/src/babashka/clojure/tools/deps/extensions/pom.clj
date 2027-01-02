@@ -7,14 +7,14 @@
   (:require [babashka.impl.mvn.tools-deps :as mvn]))
 
 (defn read-model
-  "The effective model of a POM given as text, its parents from the
-  repositories in config."
+  "Returns the effective model of a POM given as text, with its parents from
+  the repositories in config, central and clojars."
   [text config _settings]
   (mvn/model-from-text text config))
 
 (defn read-model-file
   "Returns the effective model of the POM in file, with its parent from disk
-  or from the repositories in config.
+  or from the repositories in config, central and clojars.
   Throws an ex-info with :type :babashka.deps.maven/invalid-model and :file
   if the POM does not parse or its modelVersion is not 4.0.0.
   Throws the same if the model or a dependency lacks a groupId, artifactId or

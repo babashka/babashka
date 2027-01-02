@@ -362,5 +362,5 @@ the harness: the same corpus run against both finds divergences in either.
 
 ## Behavior changes with tools.deps 0.33.1674
 
-- The POM of a `:local/root` finds its parent and BOMs in central and clojars if `:mvn/repos` omits them. Set a repository to `nil` in `:mvn/repos` to exclude it
+- The POM of a `:local/root` or git dependency finds its parent and BOMs in central and clojars if `:mvn/repos` omits them. This also applies to `read-model` and `read-model-file` in `clojure.tools.deps.extensions.pom`. Set a repository to `nil` in `:mvn/repos` to exclude it
 - Ignore the system property `aether.connector.userAgent`. Set `aether.transport.http.userAgent` instead

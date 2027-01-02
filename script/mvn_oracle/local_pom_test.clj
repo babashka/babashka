@@ -258,6 +258,18 @@
         (is (= "central-child"
                (:artifact (session/with-session
                             (ext.pom/read-model-file (fs/file project "pom.xml") (config nil)))))))
+      (testing "a parent read from central for a :local/root is not used for a :mvn/version dependency if :mvn/repos omits central"
+        (let [other (fs/file dir "other")
+              published (fs/file other "example" "central-dep" "1")
+              config (config {"other" {:url (str (.toURI other))}})]
+          (fs/create-dirs published)
+          (spit (fs/file published "central-dep-1.pom") (str/replace text "central-child" "central-dep"))
+          (spit (fs/file published "central-dep-1.jar") "PK")
+          (session/with-session
+            (is (= ['example/central-child]
+                   (keys (tools.deps/resolve-deps (assoc config :deps {'example/central-child {:local/root (str project)}}) nil))))
+            (is (thrown-with-msg? Exception #"Could not find parent POM example:central-parent:1"
+                                  (tools.deps/resolve-deps (assoc config :deps {'example/central-dep {:mvn/version "1"}}) nil))))))
       (finally (System/clearProperty "maven.user.settings")))))
 
 (let [{:keys [fail error]} (t/run-tests 'local-pom-test)]
