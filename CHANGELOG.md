@@ -20,6 +20,7 @@ Thanks to all [sponsors](https://github.com/sponsors/borkdude) who make this wor
 
 - Linux aarch64: publish the binary as `linux-aarch64`. The `linux-aarch64-static` name is deprecated and contains the same binary
 - Add `java.lang.ref.Cleaner$Cleanable`, so `.clean` works on the result of `.register`
+- Bump `tools.deps` to `0.33.1674`
 
 ## 1.13.233 (2026-12-28)
 

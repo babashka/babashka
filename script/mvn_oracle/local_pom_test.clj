@@ -6,7 +6,10 @@
             [babashka.deps :as deps]
             [babashka.fs :as fs]
             [clojure.string :as str]
-            [clojure.test :as t :refer [deftest is testing]]))
+            [clojure.test :as t :refer [deftest is testing]]
+            [clojure.tools.deps :as tools.deps]
+            [clojure.tools.deps.extensions.pom :as ext.pom]
+            [clojure.tools.deps.util.session :as session]))
 
 (defn- pom [& body]
   (str "<project><modelVersion>4.0.0</modelVersion>" (apply str body) "</project>"))
@@ -216,6 +219,58 @@
                                  {:force true})
                   nil
                   (catch Exception e (ex-message e))))))))
+
+(deftest parent-from-standard-repos-test
+  (let [dir (fs/file tmp "standard-repos")
+        central (fs/file dir "central")
+        published (fs/file central "example" "central-parent" "1")
+        project (fs/file dir "project")
+        jar (fs/file dir "project.jar")
+        settings (fs/file dir "settings.xml")
+        text (pom "<parent><groupId>example</groupId><artifactId>central-parent</artifactId><version>1</version></parent>"
+                  "<artifactId>central-child</artifactId>")
+        config (fn [repos]
+                 {:mvn/repos repos :mvn/local-repo (str (fs/create-temp-dir {:dir dir}))})
+        resolve-root (fn [root repos]
+                       (session/with-session
+                         (keys (tools.deps/resolve-deps
+                                (assoc (config repos) :deps {'example/central-child {:local/root (str root)}})
+                                nil))))]
+    (fs/create-dirs published)
+    (fs/create-dirs (fs/file project "META-INF"))
+    (spit (fs/file published "central-parent-1.pom")
+          (pom "<groupId>example</groupId><artifactId>central-parent</artifactId><version>1</version><packaging>pom</packaging>"))
+    (spit (fs/file project "pom.xml") text)
+    (spit (fs/file project "META-INF" "pom.xml") text)
+    (fs/zip jar [(fs/file project "META-INF")] {:root (str project)})
+    (spit settings (str "<settings><mirrors><mirror><id>m</id><mirrorOf>central</mirrorOf><url>"
+                        (.toURI (fs/file central)) "</url></mirror></mirrors></settings>"))
+    (System/setProperty "maven.user.settings" (str settings))
+    (try
+      (doseq [root [project jar]]
+        (testing (str "a :local/root of " (fs/file-name root) " finds its parent in central if :mvn/repos omits central")
+          (is (= ['example/central-child] (resolve-root root nil)))
+          (is (= ['example/central-child] (resolve-root root {"other" {:url (str (.toURI (fs/file dir)))}}))))
+        (testing (str "a :local/root of " (fs/file-name root) " fails if central is nil in :mvn/repos")
+          (is (thrown-with-msg? Exception #"Could not find parent POM example:central-parent:1"
+                                (resolve-root root {"central" nil "clojars" nil})))))
+      (testing "read-model-file finds the parent in central if :mvn/repos omits central"
+        (is (= "central-child"
+               (:artifact (session/with-session
+                            (ext.pom/read-model-file (fs/file project "pom.xml") (config nil)))))))
+      (testing "a parent read from central for a :local/root is not used for a :mvn/version dependency if :mvn/repos omits central"
+        (let [other (fs/file dir "other")
+              published (fs/file other "example" "central-dep" "1")
+              config (config {"other" {:url (str (.toURI other))}})]
+          (fs/create-dirs published)
+          (spit (fs/file published "central-dep-1.pom") (str/replace text "central-child" "central-dep"))
+          (spit (fs/file published "central-dep-1.jar") "PK")
+          (session/with-session
+            (is (= ['example/central-child]
+                   (keys (tools.deps/resolve-deps (assoc config :deps {'example/central-child {:local/root (str project)}}) nil))))
+            (is (thrown-with-msg? Exception #"Could not find parent POM example:central-parent:1"
+                                  (tools.deps/resolve-deps (assoc config :deps {'example/central-dep {:mvn/version "1"}}) nil))))))
+      (finally (System/clearProperty "maven.user.settings")))))
 
 (let [{:keys [fail error]} (t/run-tests 'local-pom-test)]
   (fs/delete-tree tmp)

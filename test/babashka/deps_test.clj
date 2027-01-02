@@ -17,7 +17,7 @@
 
 (deftest user-agent-test
   ;; the in-process resolver names itself the way the Clojure CLI does, the
-  ;; caller first, then the tools.deps it runs; aether.connector.userAgent wins
+  ;; caller first, then the tools.deps it runs; aether.transport.http.userAgent wins
   (let [agents (atom [])
         srv (server/run-server (fn [req]
                                  (swap! agents conj (get-in req [:headers "user-agent"]))
@@ -39,10 +39,10 @@ nil" prelude port (pr-str m2))))]
       (resolve! "")
       (is (re-matches #"babashka/\S+ tools\.deps/\d+\.\d+\.\d+" (str (first @agents))))
       (reset! agents [])
-      (resolve! "(System/setProperty \"aether.connector.userAgent\" \"my-tool/1.0\")")
+      (resolve! "(System/setProperty \"aether.transport.http.userAgent\" \"my-tool/1.0\")")
       (is (= "my-tool/1.0" (first @agents)))
       (finally
-        (System/clearProperty "aether.connector.userAgent")
+        (System/clearProperty "aether.transport.http.userAgent")
         (server/server-stop! srv)))))
 
 (deftest resolver-switch-test

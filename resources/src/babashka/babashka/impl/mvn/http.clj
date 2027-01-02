@@ -114,14 +114,13 @@
           (get (swap! tunnels #(merge {proxy tunnel} %)) proxy)))))
 
 ;; The bundled tools.deps; script/vendor_bundled_sources.clj keeps it current.
-(def ^:private tools-deps-version "0.33.1664")
+(def ^:private tools-deps-version "0.33.1674")
 
 (defn- user-agent
-  "Returns the user agent from the system property aether.transport.http.userAgent or
-  aether.connector.userAgent, or babashka/<version> tools.deps/<version> by default."
+  "Returns the user agent from the system property aether.transport.http.userAgent,
+  or babashka/<version> tools.deps/<version> by default."
   []
   (or (System/getProperty "aether.transport.http.userAgent")
-      (System/getProperty "aether.connector.userAgent")
       (str "babashka/" (or (System/getProperty "babashka.version") "unknown")
            " tools.deps/" tools-deps-version)))
 
